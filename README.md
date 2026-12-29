@@ -135,7 +135,7 @@ Yêu cầu **Windows PowerShell 5.1+** và **Python 3.11** (khuyến nghị cài
 
 ```powershell
 # 1. Clone repo và tạo môi trường ảo
-git clone https://github.com/VuVDong/traffic-sign-detection.git
+git clone https://github.com/vndng06/traffic-sign-detection.git
 cd traffic-sign-detection
 uv venv --python 3.11 .venv
 
