@@ -1474,7 +1474,7 @@ def run_eda(raw_dir: Path, reports_dir: Path, workers: int, phash_threshold: int
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run full Object Detection EDA audit.")
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
-    parser.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    parser.add_argument("--reports-dir", type=Path, default=Path("reports/v1"))
     parser.add_argument("--workers", type=int, default=min(12, (os.cpu_count() or 4) * 2))
     parser.add_argument("--phash-threshold", type=int, default=6)
     args = parser.parse_args()

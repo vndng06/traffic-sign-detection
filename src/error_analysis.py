@@ -510,7 +510,7 @@ def save_success_failure_gallery(
 
 
 def main() -> None:
-    out_dir = ROOT_DIR / "reports" / "error_analysis"
+    out_dir = ROOT_DIR / "reports" / "v1" / "error_analysis"
     out_dir.mkdir(parents=True, exist_ok=True)
     class_names = load_class_names()
 

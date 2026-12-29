@@ -1,11 +1,9 @@
-"""Streamlit Side-by-Side Pure-CPU Demo — Vietnam Traffic Sign Detection (82 Classes).
+"""Streamlit Side-by-Side Pure-CPU Demo — Vietnam Traffic Sign Detection (V2 Default + V1 Comparison).
 
-Compares PyTorch FP32 baseline vs OpenVINO INT8 (Pareto Winner: YOLO26n OpenVINO INT8)
-side-by-side on real Vietnamese street images and dashcam videos, with:
-  - Standardized 82-class Vietnamese Unicode labels (`data/processed/classes.csv`)
-  - Live FPS, Speedup multiplier, and Pre / Infer / Post / E2E latency breakdown
-  - Multi-threaded Producer-Consumer + OpenVINO AsyncInferQueue video streaming (>30 FPS CPU)
-  - Embedded 22-configuration Pure-CPU Benchmark & Pareto Frontier viewer
+Default deployment (locked in Phase 4 V2):
+  - Right branch: `yolo26n_p2 + YOLO26n-cls` (`openvino_int8_mp` + `openvino_fp16`, `RR70_90` @ `conf = 0.275`, `7.25 MiB`)
+  - Left branch:  `yolo26n_p2 + YOLO26n-cls` (`pytorch_fp32`, `RR70_90` @ `conf = 0.275`, `11.66 MiB`)
+  - Keeps full 1-click access to V1 models (`yolo26n`, `yolo26s`, `yolo11n`, `yolo11s`) and all V2 candidates.
 
 Run:
   .venv/Scripts/streamlit.exe run src/app_streamlit.py
@@ -31,15 +29,20 @@ if str(_SRC_DIR) not in sys.path:
 
 from export_quantize import input_hw
 from inference_pipeline import (
-    DEFAULT_MANIFEST,
+    DEFAULT_V2_CONF,
+    DEFAULT_V2_LEVEL,
+    DEFAULT_V2_MODEL,
+    DEFAULT_V2_VERIFIER_POLICY,
     ROOT_DIR,
+    SHORT_QUEUE_LEVELS,
     SHORT_QUEUE_REQUESTS,
+    V2_DETECTOR_MODELS,
     ProducerConsumerPipeline,
     build_cpu_runner,
     build_street_demo_video,
     draw_detections_vn,
     load_class_names,
-    load_export_manifest,
+    load_combined_manifest,
     run_image_inference,
 )
 
@@ -51,14 +54,25 @@ LEVEL_DISPLAY = {
     "openvino_fp16": "OpenVINO FP16",
     "onnx_int8": "ONNX INT8",
     "openvino_int8": "OpenVINO INT8",
+    "openvino_int8_mp": "OpenVINO INT8 MP",
     "openvino_int8_mixed": "OV INT8 Mixed",
 }
 
 MODEL_DISPLAY = {
-    "yolo26n": "YOLO26n (Pareto Winner — NMS-free, DFL-free)",
-    "yolo26s": "YOLO26s (Small — NMS-free, DFL-free)",
-    "yolo11n": "YOLO11n (Baseline — NMS + DFL)",
-    "yolo11s": "YOLO11s (Baseline Small — NMS + DFL)",
+    "yolo26n_p2": "V2 Chốt · P2 + P3 Transfer 150ep (Mặc định V2 — Đỉnh biển nhỏ)",
+    "yolo26n_sizew": "V2 · YOLO26n Size-Weighted (P3–P5 — Nhanh nhất >40 FPS)",
+    "yolo26n_gated_p2": "V2 · GatedP2 + P3 Transfer 150ep (mAP@50–95 cao nhất)",
+    "yolo26n_base": "V2 · YOLO26n Base (Tập D vn_final)",
+    "yolo26n": "V1 Mốc · YOLO26n (Mặc định V1 — NMS-free, DFL-free)",
+    "yolo26s": "V1 · YOLO26s (Small — NMS-free, DFL-free)",
+    "yolo11n": "V1 · YOLO11n (Baseline — NMS + DFL)",
+    "yolo11s": "V1 · YOLO11s (Baseline Small — NMS + DFL)",
+}
+
+VERIFIER_DISPLAY = {
+    "RR70_90": "RR70_90 · Đổi nhãn tốc độ + Lọc nền (Mặc định V2)",
+    "Rel70": "Rel70 · Chỉ đổi nhãn tốc độ (τ=0,70)",
+    "none": "Tắt (Detector Solo 1 tầng)",
 }
 
 DASHCAM_CLIPS = {
@@ -71,10 +85,23 @@ DASHCAM_CLIPS = {
 }
 
 
+def _engine_label(level: str, eff_verifier_policy: str) -> str:
+    base = LEVEL_DISPLAY.get(level, level)
+    if eff_verifier_policy and eff_verifier_policy != "none":
+        return f"{base} + Y26cls ({eff_verifier_policy})"
+    return base
+
+
 @st.cache_data
 def get_manifest() -> dict[str, Any]:
-    manifest = load_export_manifest(DEFAULT_MANIFEST)
-    return {k: v for k, v in manifest.items() if k in MODEL_DISPLAY}
+    manifest = load_combined_manifest()
+    ordered: dict[str, Any] = {}
+    for k in MODEL_DISPLAY:
+        if k in manifest:
+            ordered[k] = manifest[k]
+    if "yolo26n_cls13" in manifest:
+        ordered["yolo26n_cls13"] = manifest["yolo26n_cls13"]
+    return ordered
 
 
 @st.cache_data
@@ -114,17 +141,31 @@ def list_curated_test_images(limit: int = 24) -> list[tuple[str, str]]:
 
 
 @st.cache_resource(scope="session")
-def get_sync_runner(model_name: str, level: str):
-    runner, meta = build_cpu_runner(model_name, level, manifest=get_manifest())
-    # Warm up 1 dummy frame so first interactive click reflects steady-state CPU latency
+def get_sync_runner(model_name: str, level: str, verifier_policy: str = "none"):
+    runner, meta = build_cpu_runner(
+        model_name,
+        level,
+        manifest=get_manifest(),
+        verifier_policy=verifier_policy,
+    )
     dummy = np.zeros((1, 3, *input_hw(meta["imgsz"])), dtype=np.float32)
     runner.infer(dummy)
+    if getattr(runner, "verifier", None) is not None:
+        runner.verifier.warmup(1)
     return runner, meta
 
 
 @st.cache_resource(scope="session")
-def get_video_pipeline(model_name: str, level: str, async_ov: bool, conf: float, short_queue: bool, tiled: bool):
-    tuned = short_queue and async_ov and model_name in SHORT_QUEUE_REQUESTS and level == "openvino_int8"
+def get_video_pipeline(
+    model_name: str,
+    level: str,
+    async_ov: bool,
+    conf: float,
+    short_queue: bool,
+    tiled: bool,
+    verifier_policy: str = "none",
+):
+    tuned = short_queue and async_ov and model_name in SHORT_QUEUE_REQUESTS and level in SHORT_QUEUE_LEVELS
     return ProducerConsumerPipeline(
         model_name=model_name,
         level=level,
@@ -134,6 +175,7 @@ def get_video_pipeline(model_name: str, level: str, async_ov: bool, conf: float,
         queue_size=1 if tuned else 16,
         tiled=tiled,
         manifest=get_manifest(),
+        verifier_policy=verifier_policy,
     )
 
 
@@ -163,6 +205,7 @@ def render_image_tab(
     right_level: str,
     conf_thres: float,
     lang: str,
+    verifier_policy: str,
 ) -> None:
     names = get_class_names()
     src_mode = st.radio(
@@ -199,13 +242,18 @@ def render_image_tab(
         st.info("Vui lòng chọn hoặc tải lên một ảnh để chạy đối chứng Side-by-Side thuần CPU.")
         return
 
+    pol_l = verifier_policy if left_model in V2_DETECTOR_MODELS else "none"
+    pol_r = verifier_policy if right_model in V2_DETECTOR_MODELS else "none"
+
     with st.spinner("Đang suy luận thuần CPU (batch_size = 1)..."):
-        runner_l, meta_l = get_sync_runner(left_model, left_level)
-        runner_r, meta_r = get_sync_runner(right_model, right_level)
+        runner_l, meta_l = get_sync_runner(left_model, left_level, pol_l)
+        runner_r, meta_r = get_sync_runner(right_model, right_level, pol_r)
 
         res_l = run_image_inference(runner_l, frame_bgr, imgsz=meta_l["imgsz"], conf_thres=conf_thres)
         res_r = run_image_inference(runner_r, frame_bgr, imgsz=meta_r["imgsz"], conf_thres=conf_thres)
 
+    eng_l = _engine_label(left_level, meta_l["verifier_policy"])
+    eng_r = _engine_label(right_level, meta_r["verifier_policy"])
     fps_l = 1000.0 / max(1e-3, res_l.t_e2e_ms)
     fps_r = 1000.0 / max(1e-3, res_r.t_e2e_ms)
     speedup = res_l.t_e2e_ms / max(1e-3, res_r.t_e2e_ms)
@@ -213,10 +261,10 @@ def render_image_tab(
 
     # Top KPI strip
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric(f"Trái: {left_model.upper()} ({LEVEL_DISPLAY[left_level]})", f"{res_l.t_e2e_ms:.1f} ms",
+    c1.metric(f"Trái: {left_model.upper()} ({eng_l})", f"{res_l.t_e2e_ms:.1f} ms",
               f"{fps_l:.1f} FPS", delta_color="off", delta_arrow="off")
     c2.metric(
-        f"Phải: {right_model.upper()} ({LEVEL_DISPLAY[right_level]})",
+        f"Phải: {right_model.upper()} ({eng_r})",
         f"{res_r.t_e2e_ms:.1f} ms",
         f"{fps_r:.1f} FPS ({speedup:.2f}× bên trái)",
         delta_color="off", delta_arrow="off",
@@ -230,7 +278,6 @@ def render_image_tab(
     c4.metric("Số biển phát hiện (Phải / Trái)", f"{len(res_r.boxes)} / {len(res_l.boxes)}",
               f"Ảnh: {caption_name}", delta_color="off", delta_arrow="off")
 
-    # Side-by-side annotated frames
     vis_l = draw_detections_vn(
         frame_bgr,
         res_l.boxes,
@@ -239,8 +286,8 @@ def render_image_tab(
         names,
         lang=lang,
         hud_lines=[
-            f"{left_model.upper()} | {LEVEL_DISPLAY[left_level]} ({meta_l['size_mb']:.2f} MiB)",
-            f"E2E: {res_l.t_e2e_ms:.1f} ms ({fps_l:.1f} FPS) | Post: {res_l.t_post_ms:.2f} ms",
+            f"{left_model.upper()} | {eng_l} ({meta_l['size_mb']:.2f} MiB)",
+            f"E2E: {res_l.t_e2e_ms:.1f} ms ({fps_l:.1f} FPS) | Ver: {res_l.t_ver_ms:.2f} ms",
         ],
     )
     vis_r = draw_detections_vn(
@@ -251,31 +298,31 @@ def render_image_tab(
         names,
         lang=lang,
         hud_lines=[
-            f"{right_model.upper()} | {LEVEL_DISPLAY[right_level]} ({meta_r['size_mb']:.2f} MiB)",
-            f"E2E: {res_r.t_e2e_ms:.1f} ms ({fps_r:.1f} FPS) | Post: {res_r.t_post_ms:.2f} ms",
+            f"{right_model.upper()} | {eng_r} ({meta_r['size_mb']:.2f} MiB)",
+            f"E2E: {res_r.t_e2e_ms:.1f} ms ({fps_r:.1f} FPS) | Ver: {res_r.t_ver_ms:.2f} ms",
         ],
     )
 
     col_l, col_r = st.columns(2)
     with col_l:
-        st.markdown(f"#### Trái · `{left_model.upper()}` — {LEVEL_DISPLAY[left_level]}")
+        st.markdown(f"#### Trái · `{left_model.upper()}` — {eng_l}")
         st.image(cv2.cvtColor(vis_l, cv2.COLOR_BGR2RGB), width="stretch")
     with col_r:
-        st.markdown(f"#### Phải · `{right_model.upper()}` — {LEVEL_DISPLAY[right_level]}")
+        st.markdown(f"#### Phải · `{right_model.upper()}` — {eng_r}")
         st.image(cv2.cvtColor(vis_r, cv2.COLOR_BGR2RGB), width="stretch")
 
-    # Latency breakdown comparison table
     st.markdown("#### Phân rã độ trễ thuần CPU (`batch_size = 1`)")
     lat_df = pd.DataFrame(
         [
             {
                 "Nhánh": "Trái (Đối chứng)",
                 "Mô hình": left_model,
-                "Engine": LEVEL_DISPLAY[left_level],
+                "Engine": eng_l,
                 "NMS-free": "Có" if runner_l.nms_free else "Không (NMS)",
                 "MiB": meta_l["size_mb"],
                 "T_pre (ms)": round(res_l.t_pre_ms, 2),
                 "T_infer (ms)": round(res_l.t_infer_ms, 2),
+                "T_ver (ms)": round(res_l.t_ver_ms, 2),
                 "T_post (ms)": round(res_l.t_post_ms, 2),
                 "T_e2e (ms)": round(res_l.t_e2e_ms, 2),
                 "FPS": round(fps_l, 2),
@@ -284,11 +331,12 @@ def render_image_tab(
             {
                 "Nhánh": "Phải (So sánh)",
                 "Mô hình": right_model,
-                "Engine": LEVEL_DISPLAY[right_level],
+                "Engine": eng_r,
                 "NMS-free": "Có" if runner_r.nms_free else "Không (NMS)",
                 "MiB": meta_r["size_mb"],
                 "T_pre (ms)": round(res_r.t_pre_ms, 2),
                 "T_infer (ms)": round(res_r.t_infer_ms, 2),
+                "T_ver (ms)": round(res_r.t_ver_ms, 2),
                 "T_post (ms)": round(res_r.t_post_ms, 2),
                 "T_e2e (ms)": round(res_r.t_e2e_ms, 2),
                 "FPS": round(fps_r, 2),
@@ -298,7 +346,6 @@ def render_image_tab(
     )
     st.dataframe(lat_df, width="stretch", hide_index=True)
 
-    # Detailed detected signs tables
     dc_l, dc_r = st.columns(2)
     with dc_l:
         st.markdown("**Danh sách biển báo — Nhánh Trái**")
@@ -328,10 +375,13 @@ def _run_video_branch(
     status_slot: Any,
     render_every: int,
     short_queue: bool,
+    verifier_policy: str,
     tiled: bool = False,
 ) -> dict[str, Any]:
     """Stream video through ProducerConsumerPipeline while updating a live preview slot cleanly."""
-    pipe = get_video_pipeline(model_name, level, async_ov, conf_thres, short_queue, tiled)
+    pol = verifier_policy if model_name in V2_DETECTOR_MODELS else "none"
+    pipe = get_video_pipeline(model_name, level, async_ov, conf_thres, short_queue, tiled, pol)
+    eng = _engine_label(level, pipe.verifier_policy)
     names = get_class_names()
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -363,7 +413,7 @@ def _run_video_branch(
                 elapsed = max(1e-6, time.perf_counter() - t_start)
                 cur_fps = n_done / elapsed
                 hud = [
-                    f"{model_name.upper()} | {LEVEL_DISPLAY[level]} ({'Async nreq=' + str(pipe.num_requests) if pipe.use_async_ov else 'Sync'})",
+                    f"{model_name.upper()} | {eng} ({'Async nreq=' + str(pipe.num_requests) if pipe.use_async_ov else 'Sync'})",
                     f"Frame {n_done}/{target_frames} | Live: {cur_fps:.1f} FPS | Biển: {len(res.boxes)}",
                 ]
                 last_vis = draw_detections_vn(res.frame_bgr, res.boxes, res.scores, res.class_ids, names, lang=lang, hud_lines=hud)
@@ -387,6 +437,7 @@ def _run_video_branch(
     return {
         "model": model_name,
         "level": level,
+        "engine": eng,
         "async": pipe.use_async_ov,
         "nreq": pipe.num_requests,
         "queue_size": pipe.queue_size,
@@ -407,6 +458,7 @@ def render_video_tab(
     conf_thres: float,
     lang: str,
     async_ov: bool,
+    verifier_policy: str,
 ) -> None:
     demo_dir = ROOT_DIR / "reports" / "demo"
     clips = {
@@ -459,11 +511,11 @@ def render_video_tab(
                                  0 if recorded else 96, step=1)
     render_every = col_opt2.slider("Tần suất cập nhật khung hình xem trước (UI)", 1, 8, 4)
     short_queue = False
-    if async_ov and any(m in SHORT_QUEUE_REQUESTS and level == "openvino_int8"
+    if async_ov and any(m in SHORT_QUEUE_REQUESTS and level in SHORT_QUEUE_LEVELS
                         for m, level in ((left_model, left_level), (right_model, right_level))):
-        short_queue = st.checkbox("Rút ngắn hàng đợi cho YOLO26n INT8 (hàng đợi 1)",
+        short_queue = st.checkbox("Rút ngắn hàng đợi cho OpenVINO INT8 / INT8 MP (Async × 4, hàng đợi 1)",
                                   value=recorded,
-                                  help="Dùng 4 yêu cầu Async với hàng đợi 1 để giảm độ trễ P95.")
+                                  help="Dùng 4 yêu cầu Async với hàng đợi 1 để giảm độ trễ P95 trên cả V2 và V1.")
     tiled = st.checkbox("Chia khung hình thành hai vùng ở nhánh phải để thử biển nhỏ",
                         help="Mỗi khung ngang được xử lý hai lần, theo hai vùng chồng lấn. FPS tính theo khung gốc.")
     if tiled:
@@ -481,14 +533,17 @@ def render_video_tab(
     if v_mode == synthetic:
         st.caption("Video mẫu dùng 36 ảnh tĩnh, mỗi ảnh lặp 6 lần ở 24 FPS. Có thể tải video hành trình thật để kiểm tra chuyển động.")
 
+    eng_l = _engine_label(left_level, verifier_policy if left_model in V2_DETECTOR_MODELS else "none")
+    eng_r = _engine_label(right_level, verifier_policy if right_model in V2_DETECTOR_MODELS else "none")
+
     if st.button("Chạy đối chứng Video Side-by-Side (Producer–Consumer CPU)", type="primary"):
         col_l, col_r = st.columns(2)
         with col_l:
-            st.markdown(f"#### Trái · `{left_model.upper()}` — {LEVEL_DISPLAY[left_level]}")
+            st.markdown(f"#### Trái · `{left_model.upper()}` — {eng_l}")
             slot_img_l = st.empty()
             slot_txt_l = st.empty()
         with col_r:
-            st.markdown(f"#### Phải · `{right_model.upper()}` — {LEVEL_DISPLAY[right_level]}")
+            st.markdown(f"#### Phải · `{right_model.upper()}` — {eng_r}")
             slot_img_r = st.empty()
             slot_txt_r = st.empty()
 
@@ -501,11 +556,11 @@ def render_video_tab(
                 video_path.write_bytes(up_vid.getbuffer())
             stats_r = _run_video_branch(
                 video_path, right_model, right_level, async_ov, conf_thres, max_frames, lang,
-                slot_img_r, slot_txt_r, render_every, short_queue, tiled
+                slot_img_r, slot_txt_r, render_every, short_queue, verifier_policy, tiled
             )
             stats_l = _run_video_branch(
                 video_path, left_model, left_level, async_ov, conf_thres, max_frames, lang,
-                slot_img_l, slot_txt_l, render_every, short_queue
+                slot_img_l, slot_txt_l, render_every, short_queue, verifier_policy
             )
         if stats_l["frames"] != stats_r["frames"]:
             raise ValueError("Số khung hình hai nhánh khác nhau, không thể so sánh.")
@@ -534,7 +589,7 @@ def render_video_tab(
                     {
                         "Nhánh": "Trái (Đối chứng)",
                         "Mô hình": stats_l["model"],
-                        "Engine": LEVEL_DISPLAY[stats_l["level"]],
+                        "Engine": stats_l["engine"],
                         "Async Queue": f"{stats_l['nreq']} · Q={stats_l['queue_size']}" if stats_l["async"] else "Sync",
                         "MiB": stats_l["size_mb"],
                         "Khung hình": stats_l["frames"],
@@ -546,7 +601,7 @@ def render_video_tab(
                     {
                         "Nhánh": "Phải (So sánh)",
                         "Mô hình": stats_r["model"],
-                        "Engine": LEVEL_DISPLAY[stats_r["level"]],
+                        "Engine": stats_r["engine"],
                         "Async Queue": f"{stats_r['nreq']} · Q={stats_r['queue_size']}" if stats_r["async"] else "Sync",
                         "MiB": stats_r["size_mb"],
                         "Khung hình": stats_r["frames"],
@@ -564,18 +619,62 @@ def render_video_tab(
 
 
 def render_benchmark_tab() -> None:
-    csv_p = ROOT_DIR / "reports" / "benchmark" / "cpu_benchmark_results.csv"
-    pareto_p = ROOT_DIR / "reports" / "benchmark" / "pareto_frontier.png"
-    quant_p = ROOT_DIR / "reports" / "benchmark" / "quantization_latency_breakdown.png"
+    v2_comp_p = ROOT_DIR / "reports" / "v2" / "phase4_test" / "v1_vs_v2_test_comparison.csv"
+    v2_vid_p = ROOT_DIR / "reports" / "v2" / "phase4_test" / "cpu_video_dashcam_summary_v2.csv"
+    csv_p = ROOT_DIR / "reports" / "v1" / "benchmark" / "cpu_benchmark_results.csv"
+    pareto_p = ROOT_DIR / "reports" / "v1" / "benchmark" / "pareto_frontier.png"
+    quant_p = ROOT_DIR / "reports" / "v1" / "benchmark" / "quantization_latency_breakdown.png"
 
-    st.markdown("### Biểu đồ Pareto Frontier & Tác động Lượng tử hóa INT8 (22 Cấu hình Thuần CPU)")
+    if v2_comp_p.exists():
+        st.markdown("### Kết quả Chốt Giai đoạn 4 V2 trên Tập `test` (1.013 ảnh, 80 lớp biển báo)")
+        v2_df = pd.read_csv(v2_comp_p)
+        sub = v2_df[
+            (v2_df["scope"] == "signs_80")
+            & (
+                ((v2_df["detector"] == "V1_YOLO26n") & (v2_df["confidence"] == 0.25))
+                | ((v2_df["detector"] != "V1_YOLO26n") & (v2_df["confidence"] == 0.275) & (v2_df["policy"] == "RR70_90"))
+            )
+        ].copy()
+        if len(sub):
+            view = pd.DataFrame(
+                {
+                    "Hệ thống": sub["system"],
+                    "Ngưỡng": sub["confidence"],
+                    "<8 px (/28)": sub["tp_lt8"],
+                    "8–<16 px (/216)": sub["tp_8_16"],
+                    "Recall 8–<16 (%)": (sub["recall_8_16"] * 100).round(2),
+                    "Precision (%)": (sub["precision"] * 100).round(2),
+                    "Recall (%)": (sub["recall"] * 100).round(2),
+                    "F1 (%)": (sub["f1"] * 100).round(2),
+                    "FP": sub["fp"],
+                    "mAP@50 (%)": (sub["mAP50"] * 100).round(2),
+                    "mAP@50–95 (%)": (sub["mAP50_95"] * 100).round(2),
+                    "AP_S (%)": (sub["AP_S"] * 100).round(2),
+                }
+            )
+            st.caption(
+                "Mô hình mặc định V2 chốt: `yolo26n_p2_OV_INT8_MP_RR70_90` (`7,25 MiB`) — tăng **+9,72 pp** Recall biển nhỏ `8–<16 px` "
+                "(`149/216` vs `128/216`, 95% CI `[+0,55, +17,73 pp]`), nhận thêm **+61 TP**, giảm **−11 FP**, đạt **35,1–36,1 FPS** luồng video `Async × 4, Q=1`."
+            )
+            st.dataframe(view, width="stretch", hide_index=True)
+        if v2_vid_p.exists():
+            vid_df = pd.read_csv(v2_vid_p)
+            v_sub = vid_df[
+                (vid_df["schedule"] == "Async4_Q1")
+                & (vid_df["mode"].isin(["+Y26cls_FP16_RR70_90", "Solo"]))
+            ][["detector", "format", "mode", "min_fps", "median_fps", "median_latency_mean_ms", "median_latency_p95_ms", "max_rss_mib"]]
+            with st.expander("Xem chi tiết thông lượng 5 luồng Video/Dashcam V2 (`Async × 4, Q=1`, nguồn AC 100%)"):
+                st.dataframe(v_sub, width="stretch", hide_index=True)
+        st.divider()
+
+    st.markdown("### Biểu đồ Pareto Frontier & Tác động Lượng tử hóa INT8 (Mốc Lịch sử V1 — 22 Cấu hình)")
     if pareto_p.exists():
-        st.image(str(pareto_p), caption="Đường biên Pareto: mAP@50 & mAP@50-95 theo độ trễ thuần CPU (batch_size = 1)", width="stretch")
+        st.image(str(pareto_p), caption="Đường biên Pareto V1: mAP@50 & mAP@50-95 theo độ trễ thuần CPU (batch_size = 1)", width="stretch")
     if quant_p.exists():
         st.image(str(quant_p), caption="Phân rã độ trễ Pre/Infer/Post và mức suy giảm AP_S dưới INT8 (DFL vs DFL-free)", width="stretch")
 
     if csv_p.exists():
-        st.markdown("### Bảng số liệu chuẩn CLI (`reports/benchmark/cpu_benchmark_results.csv`)")
+        st.markdown("### Bảng số liệu chuẩn CLI V1 (`reports/v1/benchmark/cpu_benchmark_results.csv`)")
         df = pd.read_csv(csv_p)
         cols = [
             "model",
@@ -596,7 +695,7 @@ def render_benchmark_tab() -> None:
         if not set(cols) <= set(df.columns) or df.duplicated(["model", "level"]).any():
             raise ValueError("Bảng benchmark thiếu cột hoặc lặp cấu hình.")
         df = df[df["model"].isin(MODEL_DISPLAY)].copy()
-        st.caption(f"{len(df)} cấu hình · Độ trễ theo ms · Δ là chênh lệch điểm trên thang 0–1.")
+        st.caption(f"{len(df)} cấu hình V1 · Độ trễ theo ms · Δ là chênh lệch điểm trên thang 0–1.")
         df["level"] = df["level"].replace(LEVEL_DISPLAY)
         display = df[cols].copy()
         display.columns = ["Model", "Engine", "MiB", "Pre", "Infer", "Post", "E2E", "FPS",
@@ -610,19 +709,19 @@ def render_benchmark_tab() -> None:
 
 def main() -> None:
     st.set_page_config(
-        page_title="Vietnam Traffic Sign Detection — Pure CPU Side-by-Side Demo",
+        page_title="Vietnam Traffic Sign Detection — V2 Pure-CPU Side-by-Side Demo",
         page_icon="🚦",
         layout="wide",
     )
-    st.title("🚦 Phát hiện biển báo giao thông Việt Nam trên CPU")
+    st.title("🚦 Phát hiện biển báo giao thông Việt Nam trên CPU (V2 & V1)")
     st.caption(
-        "82 lớp biển báo Việt Nam · So sánh trực tiếp trên CPU · Kết quả tốc độ phụ thuộc cấu hình và tải của máy."
+        "82 lớp biển báo Việt Nam · Mặc định V2: P2 + P3 Transfer 150ep + Bộ xác minh tốc độ YOLO26n-cls 13 lớp · Hỗ trợ đối chiếu trực tiếp với mốc V1."
     )
 
     manifest = get_manifest()
-    model_keys = list(manifest.keys())
-    default_l_model = "yolo26n" if "yolo26n" in model_keys else model_keys[0]
-    default_r_model = "yolo26n" if "yolo26n" in model_keys else model_keys[0]
+    model_keys = [k for k in MODEL_DISPLAY if k in manifest]
+    default_l_model = DEFAULT_V2_MODEL if DEFAULT_V2_MODEL in model_keys else ("yolo26n" if "yolo26n" in model_keys else model_keys[0])
+    default_r_model = DEFAULT_V2_MODEL if DEFAULT_V2_MODEL in model_keys else ("yolo26n" if "yolo26n" in model_keys else model_keys[0])
 
     with st.sidebar:
         st.header("⚙️ Cấu hình Đối chứng CPU")
@@ -642,7 +741,7 @@ def main() -> None:
         )
 
         st.divider()
-        st.markdown("**Nhánh phải (Cấu hình so sánh)**")
+        st.markdown("**Nhánh Phải (Mặc định Triển khai V2)**")
         right_model = st.selectbox(
             "Mô hình Phải",
             model_keys,
@@ -650,39 +749,50 @@ def main() -> None:
             format_func=lambda k: MODEL_DISPLAY.get(k, k),
         )
         right_levels = list(manifest[right_model]["artifacts"].keys())
+        pref_r_level = DEFAULT_V2_LEVEL if DEFAULT_V2_LEVEL in right_levels else ("openvino_int8" if "openvino_int8" in right_levels else right_levels[0])
         right_level = st.selectbox(
             "Cấp độ Phải",
             right_levels,
-            index=right_levels.index("openvino_int8") if "openvino_int8" in right_levels else 0,
+            index=right_levels.index(pref_r_level),
             format_func=lambda lv: LEVEL_DISPLAY.get(lv, lv),
         )
 
         st.divider()
-        conf_thres = st.slider("Ngưỡng độ tin cậy (Confidence)", 0.10, 0.85, 0.25, 0.05, format="%.2f")
+        ver_keys = list(VERIFIER_DISPLAY.keys())
+        verifier_policy = st.selectbox(
+            "Bộ xác minh biển tốc độ V2 (YOLO26n-cls 13 lớp)",
+            ver_keys,
+            index=ver_keys.index(DEFAULT_V2_VERIFIER_POLICY),
+            format_func=lambda p: VERIFIER_DISPLAY[p],
+            help="Tự động kích hoạt trên các detector V2 cho 12 lớp tốc độ (128×128). Các mô hình V1 luôn chạy 1 tầng nguyên bản.",
+        )
+        default_conf = DEFAULT_V2_CONF if DEFAULT_V2_MODEL in model_keys else 0.25
+        conf_thres = st.slider("Ngưỡng độ tin cậy (Confidence)", 0.100, 0.850, default_conf, 0.025, format="%.3f")
         lang_choice = st.radio("Ngôn ngữ nhãn biển báo", ["Tiếng Việt (82 lớp)", "English"], horizontal=True)
         lang = "vn" if lang_choice.startswith("Tiếng Việt") else "en"
         async_ov = st.checkbox("Bật OpenVINO AsyncInferQueue cho video", value=True)
 
         st.divider()
         st.markdown(
-            "**Mốc tham chiếu mAP@50 và độ trễ**\n"
-            "- `YOLO26n | OpenVINO INT8`\n"
-            "- Dung lượng: **3,20 MiB**\n"
-            "- `mAP@50 = 0,9152` (`AP_S = 0,6107`)\n"
-            "- Đồng bộ theo CSV: **25,45 FPS**"
+            "**Mốc chốt V2 vs Mốc V1 (1.013 ảnh `test`)**\n"
+            "- **Mặc định V2:** `yolo26n_p2 | OV_INT8_MP + Y26cls (RR70_90)` @ `0,275`\n"
+            "  - Dung lượng: **7,25 MiB** (`4,11 + 3,14 MiB`)\n"
+            "  - Biển nhỏ `8–<16 px`: **68,98%** (`149/216`, **+9,72 pp** vs V1)\n"
+            "  - `F1 (80 / 82)` = **89,94% / 89,18%** · Video `Async×4`: **36,05 FPS**\n"
+            "- **Mốc V1:** `YOLO26n | OpenVINO INT8` @ `0,250` (**3,20 MiB**, `8–<16 px` `59,26%`, `F1` `88,09% / 87,83%`)"
         )
 
     tab_img, tab_vid, tab_bench = st.tabs(
         [
             "🖼️ So sánh Ảnh (Side-by-Side)",
             "🎥 Video Dashcam (Producer–Consumer CPU)",
-            "📊 Benchmark & Pareto Frontier (22 Cấu hình)",
+            "📊 Benchmark & Kết quả Test (V2 & V1)",
         ]
     )
     with tab_img:
-        render_image_tab(left_model, left_level, right_model, right_level, conf_thres, lang)
+        render_image_tab(left_model, left_level, right_model, right_level, conf_thres, lang, verifier_policy)
     with tab_vid:
-        render_video_tab(left_model, left_level, right_model, right_level, conf_thres, lang, async_ov)
+        render_video_tab(left_model, left_level, right_model, right_level, conf_thres, lang, async_ov, verifier_policy)
     with tab_bench:
         render_benchmark_tab()
 

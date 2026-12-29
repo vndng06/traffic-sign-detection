@@ -169,7 +169,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(pd.isna(row.delta_mAP50_vs_fp32))
         self.assertFalse(row.kpi_fps_gt30)
         with patch.object(sys, "argv", ["benchmark_cpu.py", "--eval-limit", "1"]):
-            self.assertEqual(bench.parse_args().out_dir, Path("reports/benchmark/partial"))
+            self.assertEqual(bench.parse_args().out_dir, Path("reports/v1/benchmark/partial"))
         with TemporaryDirectory() as tmp:
             csv = Path(tmp) / "cpu_benchmark_results.csv"
             frame.to_csv(csv, index=False)

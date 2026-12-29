@@ -253,12 +253,16 @@ def main() -> None:
             # Ultralytics resolves an explicit relative root against CWD or its datasets directory.
             data_yaml = run_dir / "data.yaml"
     for split in ("train", "val"):
-        images = dataset_root / (f"{split}/images" if args.ablation == "raw_data" else dataset[split])
-        for folder in (images, images.parent / "labels"):
-            if not folder.is_dir():
-                raise FileNotFoundError(f"Missing {split} directory: {folder}")
-            if args.ablation != "raw_data" and any(folder.resolve().is_relative_to(root) for root in protected):
-                raise ValueError(f"Use --ablation raw_data for an isolated copy of {folder}")
+        paths = f"{split}/images" if args.ablation == "raw_data" else dataset[split]
+        if not paths:
+            raise ValueError(f"Empty {split} path")
+        for path in paths if isinstance(paths, list) else [paths]:
+            images = dataset_root / path
+            for folder in (images, images.parent / "labels"):
+                if not folder.is_dir():
+                    raise FileNotFoundError(f"Missing {split} directory: {folder}")
+                if args.ablation != "raw_data" and any(folder.resolve().is_relative_to(root) for root in protected):
+                    raise ValueError(f"Use --ablation raw_data for an isolated copy of {folder}")
 
     train_kwargs: dict[str, Any] = {
         "data": str(data_yaml),

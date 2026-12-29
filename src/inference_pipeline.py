@@ -1,13 +1,11 @@
 """Multi-threaded Producer-Consumer CPU Inference Pipeline for Vietnam Traffic Sign Detection.
 
-Reuses preprocessing, NMS/NMS-free decoding, and CPU runtime adapters from `benchmark_cpu.py`,
-adding:
-  1. Standardized 82-class Vietnamese/English label loader (`data/processed/classes.csv`)
-     with Unicode-safe PIL rendering (diacritics intact).
-  2. Synchronous single-image runner (`run_image_inference`) with exact Pre/Infer/Post timing.
-  3. Bounded Producer-Consumer video/frame-stream pipeline (`ProducerConsumerPipeline`) with
-     OpenVINO `AsyncInferQueue` (`THROUGHPUT`, frame-ordered) for >30 FPS pure-CPU streaming.
-  4. CLI utility & self-check (can also assemble a clean dashcam demo MP4 from real street scenes).
+Supports both:
+  - V2 Official Default 2-Stage Pipeline (`yolo26n_p2 + YOLO26n-cls` 13-class speed verifier,
+    `openvino_int8_mp` + `openvino_fp16`, `RR70_90` @ `conf = 0.275`, `7.25 MiB`) and sibling V2 models
+    from `ckpt/v2/openvino/export_manifest.json`.
+  - V1 Historical 1-Stage Models (`yolo26n`, `yolo26s`, `yolo11n`, `yolo11s`) from
+    `ckpt/v1/openvino/export_manifest.json`.
 """
 
 from __future__ import annotations
@@ -39,8 +37,26 @@ from benchmark_cpu import CPURunner, decode_detections, preprocess_bgr_frame
 from export_quantize import DEFAULT_MANIFEST, resolve_artifact_path
 
 ROOT_DIR = _SRC_DIR.parent
+DEFAULT_V2_MANIFEST = ROOT_DIR / "ckpt" / "v2" / "openvino" / "export_manifest.json"
+DEFAULT_V2_MODEL = "yolo26n_p2"
+DEFAULT_V2_LEVEL = "openvino_int8_mp"
+DEFAULT_V2_VERIFIER_MODEL = "yolo26n_cls13"
+DEFAULT_V2_VERIFIER_POLICY = "RR70_90"
+DEFAULT_V2_CONF = 0.275
+
+V2_DETECTOR_MODELS = ("yolo26n_p2", "yolo26n_sizew", "yolo26n_gated_p2", "yolo26n_base")
+V2_DEFAULT_VERIFIED_MODELS = frozenset({"yolo26n_p2", "yolo26n_sizew", "yolo26n_gated_p2"})
+VALID_VERIFIER_POLICIES = frozenset({"auto", "none", "Rel70", "RR70_90"})
+
 DEFAULT_CLASSES_CSV = ROOT_DIR / "data" / "processed" / "classes.csv"
-SHORT_QUEUE_REQUESTS = {"yolo26n": 4}
+SHORT_QUEUE_REQUESTS = {
+    "yolo26n": 4,
+    "yolo26n_p2": 4,
+    "yolo26n_sizew": 4,
+    "yolo26n_gated_p2": 4,
+    "yolo26n_base": 4,
+}
+SHORT_QUEUE_LEVELS = frozenset({"openvino_int8", "openvino_int8_mp", "openvino_int8_mixed"})
 
 _FONT_CANDIDATES = (
     r"C:\Windows\Fonts\segoeui.ttf",
@@ -61,6 +77,7 @@ class InferenceResult:
     t_infer_ms: float
     t_post_ms: float
     t_e2e_ms: float
+    t_ver_ms: float = 0.0
 
 
 @lru_cache(maxsize=8)
@@ -108,6 +125,143 @@ def load_export_manifest(manifest_path: Path = DEFAULT_MANIFEST) -> dict[str, An
         return manifest
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ValueError(f"Invalid export manifest {manifest_path}: {exc}") from exc
+
+
+def load_combined_manifest(
+    v1_manifest: Path = DEFAULT_MANIFEST,
+    v2_manifest: Path = DEFAULT_V2_MANIFEST,
+) -> dict[str, Any]:
+    """Load V2 official exports (if present) merged with V1 historical exports."""
+    combined: dict[str, Any] = {}
+    if v2_manifest.exists():
+        combined.update(load_export_manifest(v2_manifest))
+    if v1_manifest.exists():
+        for k, v in load_export_manifest(v1_manifest).items():
+            combined.setdefault(k, v)
+    if not combined:
+        raise FileNotFoundError(f"Neither {v2_manifest} nor {v1_manifest} exists")
+    return combined
+
+
+def _resolve_manifest_artifact(raw_path: str | Path) -> Path:
+    cand = Path(raw_path)
+    if cand.is_absolute() and cand.is_file():
+        if cand.suffix.lower() == ".xml" and not cand.with_suffix(".bin").is_file():
+            raise FileNotFoundError(f"Missing OpenVINO weights: {cand.with_suffix('.bin')}")
+        return cand.resolve()
+    return resolve_artifact_path(raw_path)
+
+
+def resolve_verifier_policy(
+    model_name: str,
+    verifier_policy: str,
+    manifest: dict[str, Any],
+) -> str:
+    """Resolve 'auto' verifier policy to 'RR70_90' for V2 2-stage models and 'none' for V1 models."""
+    if verifier_policy not in VALID_VERIFIER_POLICIES:
+        raise ValueError(f"Unsupported verifier_policy={verifier_policy!r}; expected one of {sorted(VALID_VERIFIER_POLICIES)}")
+    if model_name not in V2_DETECTOR_MODELS or DEFAULT_V2_VERIFIER_MODEL not in manifest:
+        return "none"
+    if verifier_policy == "auto":
+        return DEFAULT_V2_VERIFIER_POLICY if model_name in V2_DEFAULT_VERIFIED_MODELS else "none"
+    return verifier_policy
+
+
+class SpeedVerifierRunner:
+    """Stage-2 selective Coarse-to-Fine 13-class speed-sign verifier (`YOLO26n-cls`, 128x128)."""
+
+    def __init__(
+        self,
+        det_level: str,
+        policy: str,
+        manifest: dict[str, Any],
+        tau_cls: float = 0.70,
+        tau_bg: float = 0.90,
+    ) -> None:
+        if policy not in ("Rel70", "RR70_90"):
+            raise ValueError(f"SpeedVerifierRunner requires active policy ('Rel70' or 'RR70_90'), got {policy!r}")
+        import speed_verifier as sv
+
+        self._sv = sv
+        self.policy = policy
+        self.tau_cls = float(tau_cls)
+        self.tau_bg = float(tau_bg)
+
+        ver_entry = manifest[DEFAULT_V2_VERIFIER_MODEL]
+        ver_arts = ver_entry["artifacts"]
+        self.level = "pytorch_fp32" if det_level == "pytorch_fp32" else "openvino_fp16"
+        art = ver_arts[self.level]
+        self.artifact_path = _resolve_manifest_artifact(art["path"])
+        self.size_mb = float(art["size_mb"])
+
+        self._pt_model = None
+        self._ov_compiled = None
+        self._ov_req = None
+        self._lock = threading.Lock()
+
+        if self.level == "pytorch_fp32":
+            import torch
+
+            self._torch = torch
+            ck = torch.load(self.artifact_path, map_location="cpu", weights_only=False)
+            m = sv.build_classifier(arch="yolo26n-cls", pretrained_path=None, dropout=0.0, num_classes=13).eval()
+            m.load_state_dict(ck["state_dict"])
+            self._pt_model = m.float().cpu()
+        else:
+            import openvino as ov
+
+            core = ov.Core()
+            self._ov_compiled = core.compile_model(str(self.artifact_path), "CPU", {"PERFORMANCE_HINT": "LATENCY"})
+            self._ov_req = self._ov_compiled.create_infer_request()
+
+    def warmup(self, n: int = 2) -> None:
+        dummy = np.zeros((1, 3, self._sv.CROP_SIZE, self._sv.CROP_SIZE), dtype=np.float32)
+        for _ in range(n):
+            self._infer_crop(dummy)
+
+    def _infer_crop(self, tensor_nchw: np.ndarray) -> np.ndarray:
+        if self._pt_model is not None:
+            with self._torch.inference_mode():
+                probs, _ = self._pt_model(self._torch.from_numpy(tensor_nchw))
+            return probs[0].detach().cpu().numpy()
+        with self._lock:
+            return self._ov_req.infer({0: tensor_nchw})[self._ov_compiled.output(0)][0].copy()
+
+    def apply(
+        self,
+        frame_bgr: np.ndarray,
+        boxes: np.ndarray,
+        scores: np.ndarray,
+        class_ids: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Relabel speed-limit detections (and optionally reject background when policy == 'RR70_90')."""
+        if len(boxes) == 0:
+            return boxes, scores, class_ids
+        sv = self._sv
+        keep = np.ones(len(boxes), dtype=bool)
+        updated_ids = class_ids.copy()
+
+        for i in range(len(boxes)):
+            cid = int(updated_ids[i])
+            if cid not in sv.SPEED_TRIGGER_IDS:
+                continue
+            crop = sv.extract_crop(frame_bgr, boxes[i], margin=sv.CROP_MARGIN, size=sv.CROP_SIZE)
+            rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+            ten = np.ascontiguousarray(rgb.transpose(2, 0, 1), dtype=np.float32)[None, ...] / 255.0
+            pr = self._infer_crop(ten)
+            if self.policy == "RR70_90" and float(pr[sv.OTHER_CLASS_IDX]) >= self.tau_bg:
+                keep[i] = False
+                continue
+            sp_probs = pr[: len(sv.SPEED_CLASS_IDS)]
+            best_i = int(np.argmax(sp_probs))
+            if float(sp_probs[best_i]) >= self.tau_cls:
+                best_det = sv.SPEED_CLASS_IDS[best_i]
+                if best_det != cid:
+                    updated_ids[i] = best_det
+
+        if not np.all(keep):
+            return boxes[keep], scores[keep], updated_ids[keep]
+        return boxes, scores, updated_ids
 
 
 def _class_color_rgb(cid: int, en_name: str) -> tuple[int, int, int]:
@@ -190,30 +344,46 @@ def draw_detections_vn(
 
 
 def build_cpu_runner(
-    model_name: str,
-    level: str,
+    model_name: str = DEFAULT_V2_MODEL,
+    level: str = DEFAULT_V2_LEVEL,
     manifest: dict[str, Any] | None = None,
+    *,
+    verifier_policy: str = "auto",
 ) -> tuple[CPURunner, dict[str, Any]]:
-    """Instantiate a synchronous CPURunner from export_manifest.json."""
-    mf = manifest or load_export_manifest()
+    """Instantiate a synchronous CPURunner (+ optional Stage-2 YOLO26n-cls verifier) from manifest."""
+    mf = manifest or load_combined_manifest()
     if model_name not in mf:
         raise KeyError(f"Model '{model_name}' not found in manifest (available: {list(mf.keys())})")
     entry = mf[model_name]
     artifacts = entry["artifacts"]
     if level not in artifacts:
         raise KeyError(f"Level '{level}' not available for '{model_name}' (available: {list(artifacts.keys())})")
-    art_path = resolve_artifact_path(artifacts[level]["path"])
+    if level == "pytorch_fp32" and model_name in V2_DETECTOR_MODELS:
+        import p2_model  # noqa: F401 - required to unpickle P2 / GatedP2 checkpoints
+
+    art_path = _resolve_manifest_artifact(artifacts[level]["path"])
     runner = CPURunner(
         level=level,
         artifact_path=art_path,
         input_name=str(entry["input_name"]),
         nms_free=bool(entry["nms_free"]),
     )
+
+    eff_policy = resolve_verifier_policy(model_name, verifier_policy, mf)
+    verifier = SpeedVerifierRunner(level, eff_policy, mf) if eff_policy != "none" else None
+    runner.verifier = verifier  # type: ignore[attr-defined]
+
+    det_mb = float(artifacts[level]["size_mb"])
+    ver_mb = verifier.size_mb if verifier is not None else 0.0
     meta = {
         "model": model_name,
         "level": level,
         "path": art_path,
-        "size_mb": float(artifacts[level]["size_mb"]),
+        "det_size_mb": det_mb,
+        "verifier_policy": eff_policy,
+        "verifier_level": verifier.level if verifier is not None else None,
+        "verifier_size_mb": ver_mb,
+        "size_mb": round(det_mb + ver_mb, 2),
         "imgsz": entry.get("imgsz", 640),
         "nms_free": bool(entry["nms_free"]),
         "input_name": str(entry["input_name"]),
@@ -229,8 +399,9 @@ def run_image_inference(
     iou_thres: float = 0.60,
     max_det: int = 300,
     frame_idx: int = 0,
+    verifier: SpeedVerifierRunner | None = None,
 ) -> InferenceResult:
-    """Run synchronous single-frame CPU inference with exact Pre/Infer/Post timing."""
+    """Run synchronous single-frame CPU inference with exact Pre / Infer / Post (+ Verifier) timing."""
     t0 = time.perf_counter()
     tensor, scale, pad_x, pad_y = preprocess_bgr_frame(frame_bgr, imgsz=imgsz)
     h0, w0 = frame_bgr.shape[:2]
@@ -249,6 +420,10 @@ def run_image_inference(
         iou_thres=iou_thres,
         max_det=max_det,
     )
+    active_ver = verifier if verifier is not None else getattr(runner, "verifier", None)
+    t_ver0 = time.perf_counter()
+    if active_ver is not None:
+        boxes, scores, class_ids = active_ver.apply(frame_bgr, boxes, scores, class_ids)
     t3 = time.perf_counter()
     return InferenceResult(
         frame_idx=frame_idx,
@@ -260,11 +435,12 @@ def run_image_inference(
         t_infer_ms=(t2 - t1) * 1000.0,
         t_post_ms=(t3 - t2) * 1000.0,
         t_e2e_ms=(t3 - t0) * 1000.0,
+        t_ver_ms=(t3 - t_ver0) * 1000.0 if active_ver is not None else 0.0,
     )
 
 
 class ProducerConsumerPipeline:
-    """Bounded Producer-Consumer CPU inference pipeline with OpenVINO AsyncInferQueue support.
+    """Bounded Producer-Consumer CPU inference pipeline with OpenVINO AsyncInferQueue & optional V2 Verifier.
 
     Stages:
       - Producer thread: reads/decodes BGR frames & runs letterbox preprocessing (`T_pre`) into bounded queue.
@@ -272,13 +448,13 @@ class ProducerConsumerPipeline:
           * OpenVINO (`async_ov=True`): dispatches tensors into `ov.AsyncInferQueue(PERFORMANCE_HINT=THROUGHPUT)`
             and reorders completed frames strictly by `frame_idx`.
           * PyTorch / ONNX / sync OpenVINO: runs `CPURunner.infer` in a dedicated consumer thread.
-      - Caller consumes ordered `InferenceResult` items from `out_queue` with backpressure & clean stop.
+      - Stage-2 speed verifier (when active on V2 models): runs deterministically on the ordered frame stream.
     """
 
     def __init__(
         self,
-        model_name: str,
-        level: str,
+        model_name: str = DEFAULT_V2_MODEL,
+        level: str = DEFAULT_V2_LEVEL,
         conf_thres: float = 0.25,
         iou_thres: float = 0.60,
         max_det: int = 300,
@@ -288,14 +464,15 @@ class ProducerConsumerPipeline:
         *,
         num_requests: int | None = None,
         tiled: bool = False,
+        verifier_policy: str = "auto",
     ):
-        mf = manifest or load_export_manifest()
+        mf = manifest or load_combined_manifest()
         entry = mf[model_name]
         art = entry["artifacts"][level]
         self.model_name = model_name
         self.level = level
-        self.artifact_path = resolve_artifact_path(art["path"])
-        self.size_mb = float(art["size_mb"])
+        self.artifact_path = _resolve_manifest_artifact(art["path"])
+        self.det_size_mb = float(art["size_mb"])
         self.imgsz = entry.get("imgsz", 640)
         self.nms_free = bool(entry["nms_free"])
         self.input_name = str(entry["input_name"])
@@ -310,6 +487,13 @@ class ProducerConsumerPipeline:
         ):
             raise ValueError("num_requests must be a positive integer for OpenVINO Async")
 
+        self.verifier_policy = resolve_verifier_policy(model_name, verifier_policy, mf)
+        self._verifier = SpeedVerifierRunner(level, self.verifier_policy, mf) if self.verifier_policy != "none" else None
+        if self._verifier is not None:
+            self._verifier.warmup(2)
+        self.verifier_size_mb = self._verifier.size_mb if self._verifier is not None else 0.0
+        self.size_mb = round(self.det_size_mb + self.verifier_size_mb, 2)
+
         self._ov_compiled = None
         self._nreq = 1
         self._sync_runner: CPURunner | None = None
@@ -322,11 +506,30 @@ class ProducerConsumerPipeline:
             self._ov_compiled = core.compile_model(ov_model, "CPU", {"PERFORMANCE_HINT": "THROUGHPUT"})
             self._nreq = num_requests or max(2, int(self._ov_compiled.get_property("OPTIMAL_NUMBER_OF_INFER_REQUESTS")))
         else:
-            self._sync_runner, _ = build_cpu_runner(model_name, level, manifest=mf)
+            self._sync_runner, _ = build_cpu_runner(model_name, level, manifest=mf, verifier_policy="none")
 
     @property
     def num_requests(self) -> int:
         return self._nreq
+
+    def _apply_verifier_to_result(self, res: InferenceResult) -> InferenceResult:
+        if self._verifier is None or len(res.boxes) == 0:
+            return res
+        tv0 = time.perf_counter()
+        boxes, scores, ids = self._verifier.apply(res.frame_bgr, res.boxes, res.scores, res.class_ids)
+        ver_ms = (time.perf_counter() - tv0) * 1000.0
+        return InferenceResult(
+            res.frame_idx,
+            res.frame_bgr,
+            boxes,
+            scores,
+            ids,
+            res.t_pre_ms,
+            res.t_infer_ms,
+            res.t_post_ms + ver_ms,
+            res.t_e2e_ms + ver_ms,
+            ver_ms,
+        )
 
     def stream_frames(
         self,
@@ -335,7 +538,12 @@ class ProducerConsumerPipeline:
     ) -> Iterator[InferenceResult]:
         """Yield ordered `InferenceResult` objects from any BGR frame iterator."""
         if not self.tiled:
-            yield from self._stream_inputs(frame_source, stop_event)
+            raw_stream = self._stream_inputs(frame_source, stop_event)
+            try:
+                for res in raw_stream:
+                    yield self._apply_verifier_to_result(res)
+            finally:
+                raw_stream.close()
             return
         originals = deque()
 
@@ -369,8 +577,9 @@ class ProducerConsumerPipeline:
                 pre = left.t_pre_ms + right.t_pre_ms
                 infer = left.t_infer_ms + right.t_infer_ms
                 post = left.t_post_ms + right.t_post_ms + (time.perf_counter() - start) * 1000
-                yield InferenceResult(left.frame_idx // 2, frame, boxes[keep], scores, ids,
-                                      pre, infer, post, pre + infer + post)
+                merged = InferenceResult(left.frame_idx // 2, frame, boxes[keep], scores, ids,
+                                         pre, infer, post, pre + infer + post)
+                yield self._apply_verifier_to_result(merged)
         finally:
             parts.close()
 
@@ -541,7 +750,7 @@ class ProducerConsumerPipeline:
                 n += 1
                 yield frame
 
-        pre_list, inf_list, post_list = [], [], []
+        pre_list, inf_list, post_list, ver_list = [], [], [], []
         total_dets = 0
         n_frames = 0
 
@@ -556,12 +765,14 @@ class ProducerConsumerPipeline:
                 pre_list.append(res.t_pre_ms)
                 inf_list.append(res.t_infer_ms)
                 post_list.append(res.t_post_ms)
+                ver_list.append(res.t_ver_ms)
                 total_dets += len(res.boxes)
                 if writer is not None:
                     if draw:
                         elapsed = max(1e-6, time.perf_counter() - t0)
+                        ver_suffix = f" + Y26cls ({self.verifier_policy})" if self.verifier_policy != "none" else ""
                         hud = [
-                            f"{self.model_name.upper()} | {self.level} ({self.size_mb:.2f} MB)",
+                            f"{self.model_name.upper()} | {self.level}{ver_suffix} ({self.size_mb:.2f} MB)",
                             f"Stream: {n_frames / elapsed:.1f} FPS | Detections: {len(res.boxes)}",
                         ]
                         vis = draw_detections_vn(res.frame_bgr, res.boxes, res.scores, res.class_ids, names, lang=lang, hud_lines=hud)
@@ -584,6 +795,7 @@ class ProducerConsumerPipeline:
         return {
             "model": self.model_name,
             "level": self.level,
+            "verifier_policy": self.verifier_policy,
             "async_ov": self.use_async_ov,
             "nreq": self._nreq,
             "frames": n_frames,
@@ -597,6 +809,7 @@ class ProducerConsumerPipeline:
             "mean_t_pre_ms": round(float(np.mean(pre_list)) if pre_list else 0.0, 2),
             "mean_t_infer_ms": round(float(np.mean(inf_list)) if inf_list else 0.0, 2),
             "mean_t_post_ms": round(float(np.mean(post_list)) if post_list else 0.0, 2),
+            "mean_t_ver_ms": round(float(np.mean(ver_list)) if ver_list else 0.0, 3),
         }
 
 
@@ -616,7 +829,6 @@ def build_street_demo_video(
         if not lbl_p.exists():
             continue
         lines = [ln for ln in lbl_p.read_text(encoding="utf-8-sig", errors="replace").splitlines() if len(ln.split()) == 5]
-        # Prefer street scenes with multiple real-size signs (skip single huge cropped signs)
         if len(lines) < 2:
             continue
         areas = [float(ln.split()[3]) * float(ln.split()[4]) for ln in lines]
@@ -644,7 +856,6 @@ def build_street_demo_video(
             im = cv2.imread(str(p))
             if im is None:
                 raise ValueError(f"Cannot read demo image: {p}")
-            # Letterbox nicely onto 16:9 canvas with dark slate border
             h0, w0 = im.shape[:2]
             sc = min(w_t / w0, h_t / h0)
             nw, nh = int(round(w0 * sc)), int(round(h0 * sc))
@@ -661,11 +872,18 @@ def build_street_demo_video(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Multi-threaded CPU inference pipeline for Vietnam traffic signs.")
-    parser.add_argument("--model", type=str, default="yolo26n", help="Model key in export_manifest.json")
-    parser.add_argument("--level", type=str, default="openvino_int8", help="Deployment level")
+    parser.add_argument("--model", type=str, default=DEFAULT_V2_MODEL, help="Model key in V2 or V1 export manifest")
+    parser.add_argument("--level", type=str, default=DEFAULT_V2_LEVEL, help="Deployment level")
+    parser.add_argument(
+        "--verifier-policy",
+        type=str,
+        default="auto",
+        choices=sorted(VALID_VERIFIER_POLICIES),
+        help="Stage-2 YOLO26n-cls speed verifier policy (auto -> RR70_90 on V2 Pareto models, none on V1)",
+    )
     parser.add_argument("--video", type=Path, default=None, help="Input video path")
     parser.add_argument("--out", type=Path, default=None, help="Optional annotated output MP4 path")
-    parser.add_argument("--conf", type=float, default=0.25, help="Confidence threshold")
+    parser.add_argument("--conf", type=float, default=DEFAULT_V2_CONF, help="Confidence threshold")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional max frames limit (0=all)")
     parser.add_argument("--no-draw", action="store_true", help="Benchmark stream throughput without rendering video")
     parser.add_argument("--make-demo-video", type=Path, default=None, help="Generate a street demo MP4 at this path")
@@ -689,7 +907,16 @@ def main() -> None:
         test_imgs = sorted((ROOT_DIR / "data" / "processed" / "test" / "images").glob("*.jpg"))[:150]
         frames = [cv2.imread(str(p)) for p in test_imgs]
         assert len(frames) == 150 and all(im is not None for im in frames), "Missing or invalid self-check frames"
-        pipe = ProducerConsumerPipeline(args.model, args.level, conf_thres=args.conf, async_ov=True)
+        nreq = SHORT_QUEUE_REQUESTS.get(args.model) if args.level in SHORT_QUEUE_LEVELS else None
+        pipe = ProducerConsumerPipeline(
+            args.model,
+            args.level,
+            conf_thres=args.conf,
+            async_ov=True,
+            num_requests=nreq,
+            queue_size=1 if nreq else 16,
+            verifier_policy=args.verifier_policy,
+        )
 
         # Warmup 15 frames
         _ = list(pipe.stream_frames(iter(frames[:15])))
@@ -711,15 +938,25 @@ def main() -> None:
         assert sample_vis is not None, "Unicode draw failed!"
         print(f"Throughput >30 FPS: {'PASS' if fps > 30 else 'FAIL'}")
         print(
-            f"[OK] Producer-Consumer self-check passed: {args.model}|{args.level} (nreq={pipe.num_requests}) | "
-            f"frames={len(indices)} strictly ordered | dets={total_dets} | FPS={fps:.2f} ({dt*1000/len(indices):.2f} ms/frame)"
+            f"[OK] Producer-Consumer self-check passed: {args.model}|{args.level}|ver={pipe.verifier_policy} "
+            f"(nreq={pipe.num_requests}) | frames={len(indices)} strictly ordered | dets={total_dets} | "
+            f"FPS={fps:.2f} ({dt*1000/len(indices):.2f} ms/frame)"
         )
         return
 
     if args.video is None:
         raise SystemExit("Provide --video <path>, --make-demo-video <path>, or --self-check")
 
-    pipe = ProducerConsumerPipeline(args.model, args.level, conf_thres=args.conf, async_ov=True)
+    nreq = SHORT_QUEUE_REQUESTS.get(args.model) if args.level in SHORT_QUEUE_LEVELS else None
+    pipe = ProducerConsumerPipeline(
+        args.model,
+        args.level,
+        conf_thres=args.conf,
+        async_ov=True,
+        num_requests=nreq,
+        queue_size=1 if nreq else 16,
+        verifier_policy=args.verifier_policy,
+    )
     stats = pipe.process_video(args.video, out_path=args.out, max_frames=args.max_frames, draw=not args.no_draw)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
 

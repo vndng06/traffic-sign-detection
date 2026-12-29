@@ -6,10 +6,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from inference_pipeline import ROOT_DIR, InferenceResult, ProducerConsumerPipeline, run_image_inference
+from inference_pipeline import (
+    DEFAULT_V2_CONF,
+    DEFAULT_V2_LEVEL,
+    DEFAULT_V2_MODEL,
+    DEFAULT_V2_VERIFIER_POLICY,
+    ROOT_DIR,
+    InferenceResult,
+    ProducerConsumerPipeline,
+    build_cpu_runner,
+    run_image_inference,
+)
 
 
 class DemoTest(unittest.TestCase):
@@ -46,8 +57,11 @@ class DemoTest(unittest.TestCase):
     def test_local_clips_and_shared_demo(self):
         from streamlit.testing.v1 import AppTest
 
-        page = AppTest.from_file(str(ROOT_DIR / "src/app_streamlit.py"), default_timeout=120).run()
+        page = AppTest.from_file(str(ROOT_DIR / "src/app_streamlit.py"), default_timeout=180).run()
         self.assertFalse(page.exception or page.error)
+        self.assertEqual(next(s for s in page.selectbox if s.label == "Mô hình Phải").value, DEFAULT_V2_MODEL)
+        self.assertEqual(next(s for s in page.selectbox if s.label == "Cấp độ Phải").value, DEFAULT_V2_LEVEL)
+        self.assertAlmostEqual(next(s for s in page.slider if s.label.startswith("Ngưỡng độ tin cậy")).value, DEFAULT_V2_CONF)
         clips = sorted((ROOT_DIR / "reports/demo/dashcam").glob("MOVI*.mp4"))
         sources = next(r for r in page.radio if r.label.startswith("Nguồn video"))
         if not clips:
@@ -65,9 +79,25 @@ class DemoTest(unittest.TestCase):
         page.button[0].click().run()
         self.assertFalse(page.exception or page.error)
         table = next(x.value for x in page.dataframe if "Lượt phát hiện" in x.value)
-        self.assertEqual(list(table["Engine"]), ["PyTorch FP32", "OpenVINO INT8"])
+        self.assertEqual(
+            list(table["Engine"]),
+            ["PyTorch FP32 + Y26cls (RR70_90)", "OpenVINO INT8 MP + Y26cls (RR70_90)"],
+        )
         self.assertEqual(list(table["Khung hình"]), [5, 5])
         self.assertEqual(list(table["Async Queue"]), ["Sync", "4 · Q=1"])
+
+    def test_v1_comparison_selector_in_streamlit(self):
+        from streamlit.testing.v1 import AppTest
+
+        page = AppTest.from_file(str(ROOT_DIR / "src/app_streamlit.py"), default_timeout=180).run()
+        self.assertFalse(page.exception or page.error)
+        next(s for s in page.selectbox if s.label == "Mô hình Trái").select("yolo26n").run()
+        next(s for s in page.selectbox if s.label == "Mô hình Phải").select("yolo26n").run()
+        next(s for s in page.selectbox if s.label == "Cấp độ Phải").select("openvino_int8").run()
+        next(s for s in page.slider if s.label.startswith("Ngưỡng độ tin cậy")).set_value(0.25).run()
+        self.assertFalse(page.exception or page.error)
+        self.assertIn("3,20 MiB", page.metric[2].value)
+        self.assertIn("-39,5%", page.metric[2].delta)
 
     def test_dashcam_confirmation_order_and_output(self):
         import benchmark_dashcam as bench
@@ -87,11 +117,12 @@ class DemoTest(unittest.TestCase):
     def test_upload_and_full_range(self):
         from streamlit.testing.v1 import AppTest
 
-        page = AppTest.from_file(str(ROOT_DIR / "src/app_streamlit.py"), default_timeout=120).run()
+        page = AppTest.from_file(str(ROOT_DIR / "src/app_streamlit.py"), default_timeout=180).run()
         self.assertFalse(page.exception or page.error)
         self.assertEqual(len(page.tabs), 3)
         self.assertEqual(page.dataframe[-1].value.shape, (22, 14))
-        self.assertIn("-39,5%", page.metric[2].delta)
+        self.assertIn("7,25 MiB", page.metric[2].value)
+        self.assertIn("-37,8%", page.metric[2].delta)
         limit = next(s for s in page.slider if s.label.startswith("Số khung"))
         self.assertEqual((limit.min, limit.max, limit.step), (0, 300, 1))
         limit.set_value(300).run()
@@ -120,6 +151,28 @@ class PipelineTest(unittest.TestCase):
     def setUp(self):
         self.pipe = ProducerConsumerPipeline("yolo26n", "openvino_int8", async_ov=False, queue_size=1)
         self.frame = np.zeros((180, 320, 3), dtype=np.uint8)
+
+    def test_v2_default_two_stage_pipeline_sync_and_async(self):
+        runner, meta = build_cpu_runner()
+        self.assertEqual(meta["model"], DEFAULT_V2_MODEL)
+        self.assertEqual(meta["level"], DEFAULT_V2_LEVEL)
+        self.assertEqual(meta["verifier_policy"], DEFAULT_V2_VERIFIER_POLICY)
+        self.assertAlmostEqual(meta["size_mb"], 7.25, places=2)
+
+        sample_img = next((ROOT_DIR / "data/processed/test/images").glob("*.jpg"))
+        bgr = cv2.imread(str(sample_img))
+        res_sync = run_image_inference(runner, bgr, imgsz=meta["imgsz"], conf_thres=DEFAULT_V2_CONF)
+        self.assertGreater(res_sync.t_e2e_ms, 0.0)
+        self.assertGreaterEqual(res_sync.t_ver_ms, 0.0)
+
+        v2_pipe = ProducerConsumerPipeline(conf_thres=DEFAULT_V2_CONF, num_requests=4, queue_size=1)
+        self.assertEqual(v2_pipe.model_name, DEFAULT_V2_MODEL)
+        self.assertEqual(v2_pipe.level, DEFAULT_V2_LEVEL)
+        self.assertEqual(v2_pipe.verifier_policy, DEFAULT_V2_VERIFIER_POLICY)
+        self.assertAlmostEqual(v2_pipe.size_mb, 7.25, places=2)
+        out = list(v2_pipe.stream_frames(iter([bgr, bgr, bgr])))
+        self.assertEqual([r.frame_idx for r in out], [0, 1, 2])
+        self.assertEqual(len(out[0].boxes), len(res_sync.boxes))
 
     def test_request_count_and_video_measurement(self):
         from benchmark_dashcam import measure

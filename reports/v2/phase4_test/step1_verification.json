@@ -1,0 +1,77 @@
+{
+  "verified_at": "2026-12-29T07:05:00+07:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.18",
+    "torch": "2.15.0+cpu",
+    "openvino": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+    "nncf": "3.5.0",
+    "onnxruntime": "1.32.0",
+    "opencv": "5.1.0",
+    "power_plugged": true,
+    "battery_percent": 100.0
+  },
+  "v1_export_manifest_sha256": "4f53298a71410a318aa9970b8629c9abd4f85ad81bb19ed495f3d2b8d4784286",
+  "calibration": {
+    "file": "data/processed/calib_images.txt",
+    "file_sha256": "37ae50a1b6c69272158869182ac4e8e7b95fb0503ee7ee559dc4e125e72292d7",
+    "images_aggregate_sha256": "e8691b322b1bf912b5538b36d0404ec741523d1302d9775f5a7be55803081b01",
+    "count": 400,
+    "unique_count": 400,
+    "overlap_val_v1": 0,
+    "overlap_val_vn_final": 0,
+    "overlap_test": 0
+  },
+  "checkpoints": [
+    {
+      "name": "yolo26n_base",
+      "role": "detector",
+      "path": "runs/v2/vn_final_42/D/weights/best.pt",
+      "bytes": 5548926,
+      "size_mb": 5.29,
+      "expected_sha256": "5f15708b10632b29d391fde80d1d9aaa575ef687857a0703315c64e4c31a5222",
+      "actual_sha256": "5f15708b10632b29d391fde80d1d9aaa575ef687857a0703315c64e4c31a5222",
+      "verified": true
+    },
+    {
+      "name": "yolo26n_sizew",
+      "role": "detector",
+      "path": "runs/v2/scale_size_vn_final_42/D/weights/best.pt",
+      "bytes": 5548926,
+      "size_mb": 5.29,
+      "expected_sha256": "441e9624ef9089dd6468fcf6f3f61fe31e0ea5a4f3295e2ab0396655baf9249a",
+      "actual_sha256": "441e9624ef9089dd6468fcf6f3f61fe31e0ea5a4f3295e2ab0396655baf9249a",
+      "verified": true
+    },
+    {
+      "name": "yolo26n_p2",
+      "role": "detector",
+      "path": "runs/v2/phase3_p3_150_ckpts/yolo26n_p2_e150.pt",
+      "bytes": 5928096,
+      "size_mb": 5.65,
+      "expected_sha256": "5360e4268637991b85a25e03e3d6b1e69f5540eab8782ec3d3e863dbca3261ff",
+      "actual_sha256": "5360e4268637991b85a25e03e3d6b1e69f5540eab8782ec3d3e863dbca3261ff",
+      "verified": true
+    },
+    {
+      "name": "yolo26n_gated_p2",
+      "role": "detector",
+      "path": "runs/v2/phase3_p3_150_ckpts/yolo26n_gated_p2_e150.pt",
+      "bytes": 5929046,
+      "size_mb": 5.65,
+      "expected_sha256": "bf3fdb71615508c1a71a6745463886e1dd59447a5d9a47a33a1a923b84f7399c",
+      "actual_sha256": "bf3fdb71615508c1a71a6745463886e1dd59447a5d9a47a33a1a923b84f7399c",
+      "verified": true
+    },
+    {
+      "name": "yolo26n_cls13",
+      "role": "verifier",
+      "path": "runs/v2/speed_verifier_yolo26n_cls_13/best.pt",
+      "bytes": 6300874,
+      "size_mb": 6.01,
+      "expected_sha256": "d59ae286863deee178ab0084131bc76fc99229f21a0e1b34216126f8fb310b37",
+      "actual_sha256": "d59ae286863deee178ab0084131bc76fc99229f21a0e1b34216126f8fb310b37",
+      "verified": true
+    }
+  ]
+}

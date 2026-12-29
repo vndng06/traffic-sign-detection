@@ -23,22 +23,23 @@ def dry_run(*args):
 class TrainingTests(unittest.TestCase):
     def test_matched_ablations(self):
         control = None
-        for mode, alb, flip in (
-            ("none", 1, 0), ("no_albumentations", 0, 0),
-            ("with_fliplr", 1, 1), ("with_fliplr_no_albumentations", 0, 1),
-        ):
-            name = f"yolo11n_factorial_a{alb}_f{flip}"
-            plan = dry_run(
-                "--config", "configs/train.yaml", "--device", "0", "--model", "yolo11n",
-                "--epochs", "50", "--optimizer", "AdamW", "--patience", "0", "--seed", "42",
-                "--imgsz", "640", "--batch", "32", "--ablation", mode, "--exp-name", name,
-            )
-            self.assertEqual((plan.pop("name"), plan.pop("fliplr"), len(plan.pop("augmentations"))), (name, flip / 2, alb * 7))
-            for key in ("save_dir", "ckpt_target_dir", "output_exists"):
-                plan.pop(key)
-            self.assertEqual(plan["optimizer"], "AdamW")
-            control = control or plan
-            self.assertEqual(plan, control)
+        with patch.object(train, "resolve_pretrained_weights", side_effect=Path):
+            for mode, alb, flip in (
+                ("none", 1, 0), ("no_albumentations", 0, 0),
+                ("with_fliplr", 1, 1), ("with_fliplr_no_albumentations", 0, 1),
+            ):
+                name = f"yolo11n_factorial_a{alb}_f{flip}"
+                plan = dry_run(
+                    "--config", "configs/train.yaml", "--device", "0", "--model", "yolo11n",
+                    "--epochs", "50", "--optimizer", "AdamW", "--patience", "0", "--seed", "42",
+                    "--imgsz", "640", "--batch", "32", "--ablation", mode, "--exp-name", name,
+                )
+                self.assertEqual((plan.pop("name"), plan.pop("fliplr"), len(plan.pop("augmentations"))), (name, flip / 2, alb * 7))
+                for key in ("save_dir", "ckpt_target_dir", "output_exists"):
+                    plan.pop(key)
+                self.assertEqual(plan["optimizer"], "AdamW")
+                control = control or plan
+                self.assertEqual(plan, control)
 
     def test_dry_run_defaults(self):
         baseline = dry_run()
@@ -46,6 +47,19 @@ class TrainingTests(unittest.TestCase):
         with patch("ultralytics.data.utils.check_font"):
             data = check_det_dataset(baseline["data"], autodownload=False)
         self.assertEqual(Path(data["train"]), Path(baseline["data"]).parent / "train/images")
+
+    def test_train_directories(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for split in ("train", "val", "extra"):
+                (root / split / "images").mkdir(parents=True)
+                (root / split / "labels").mkdir()
+            data = root / "data.yaml"
+            data.write_text("train: [train/images, extra/images]\nval: val/images\n")
+            self.assertEqual(Path(dry_run("--data", str(data))["data"]), data)
+            (root / "extra/labels").rmdir()
+            with self.assertRaisesRegex(FileNotFoundError, "Missing train"):
+                dry_run("--data", str(data))
 
     def test_resume(self):
         ckpt = {"epoch": 3, "optimizer": {"state": {}}, "train_args": {"epochs": 10, "fliplr": 0.5}}

@@ -32,7 +32,7 @@ import numpy as np
 
 os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
 DEFAULT_MODELS = ("yolo11n", "yolo11s", "yolo26n", "yolo26s")
-DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "ckpt/exported/export_manifest.json"
+DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "ckpt/v1/openvino/export_manifest.json"
 
 
 def resolve_artifact_path(path: str | Path, manifest_path: Path = DEFAULT_MANIFEST) -> Path:
@@ -390,8 +390,8 @@ def parse_args() -> argparse.Namespace:
         default=list(DEFAULT_MODELS),
         help="Model names to export (default: four main YOLO models)",
     )
-    parser.add_argument("--ckpt-main-dir", type=Path, default=Path("ckpt/main"), help="Trained main checkpoints dir")
-    parser.add_argument("--out-dir", type=Path, default=Path("ckpt/exported"), help="Export output root directory")
+    parser.add_argument("--ckpt-main-dir", type=Path, default=Path("ckpt/v1/pytorch"), help="Trained V1 PyTorch checkpoints dir")
+    parser.add_argument("--out-dir", type=Path, default=Path("ckpt/v1/openvino"), help="Export output root directory")
     parser.add_argument(
         "--calib-file",
         type=Path,
@@ -413,7 +413,7 @@ def parse_args() -> argparse.Namespace:
         parser.error("calib-count, imgsz and opset must be positive")
     root = Path(__file__).resolve().parents[1]
     if any(args.out_dir.resolve().is_relative_to(p.resolve()) for p in
-           (root / "data/raw", root / "ckpt/main", root / "ckpt/ablation", args.ckpt_main_dir)):
+           (root / "data/raw", root / "ckpt/v1/pytorch", root / "ckpt/v2/pytorch", args.ckpt_main_dir)):
         parser.error("Export output cannot be inside raw data or training checkpoints")
     return args
 

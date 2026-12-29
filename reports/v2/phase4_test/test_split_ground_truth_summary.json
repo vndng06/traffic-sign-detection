@@ -1,0 +1,32 @@
+{
+  "test_images": 1013,
+  "test_clusters": 291,
+  "street_images": 970,
+  "cropped_images": 43,
+  "total_boxes_82": 2178,
+  "traffic_light_boxes_54_55": 87,
+  "sign_boxes_80": 2091,
+  "id57_speed10_boxes": 13,
+  "trained_sign_boxes_79": 2078,
+  "classes_present_82": 82,
+  "classes_present_80": 80,
+  "classes_present_79": 79,
+  "buckets_signs_80": {
+    "lt8": 28,
+    "8_16": 216,
+    "16_32": 559,
+    "ge32": 1288
+  },
+  "buckets_all_82": {
+    "lt8": 28,
+    "8_16": 241,
+    "16_32": 607,
+    "ge32": 1302
+  },
+  "buckets_signs_79": {
+    "lt8": 28,
+    "8_16": 214,
+    "16_32": 552,
+    "ge32": 1284
+  }
+}

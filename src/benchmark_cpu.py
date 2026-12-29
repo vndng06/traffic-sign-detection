@@ -502,7 +502,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--iou", type=float, default=0.60, help="NMS IoU threshold (YOLO11 only)")
     parser.add_argument("--max-det", type=int, default=300, help="Max detections per image")
     parser.add_argument("--eval-limit", type=int, default=0, help="Optional cap on COCO eval images (0 = full split)")
-    parser.add_argument("--out-dir", type=Path, default=Path("reports/benchmark"))
+    parser.add_argument("--out-dir", type=Path, default=Path("reports/v1/benchmark"))
     parser.add_argument("--skip-existing", action="store_true", help="Resume rows with matching protocol and input metadata")
     parser.add_argument("--plot-only", action="store_true", help="Only regenerate charts from existing CSV")
     args = parser.parse_args()
@@ -513,7 +513,7 @@ def parse_args() -> argparse.Namespace:
     root = Path(__file__).resolve().parents[1]
     if any(args.out_dir.resolve().is_relative_to(p.resolve()) for p in (root / "data/raw", root / "ckpt")):
         parser.error("Benchmark outputs must be outside raw data and checkpoints")
-    if not args.plot_only and args.out_dir.resolve() == Path("reports/benchmark").resolve():
+    if not args.plot_only and args.out_dir.resolve() == Path("reports/v1/benchmark").resolve():
         if any(getattr(args, name) != parser.get_default(name) for name in (
             "manifest", "data", "split", "models", "levels", "eval_limit", "num_frames", "warmup",
             "deploy_conf", "eval_conf", "iou", "max_det",

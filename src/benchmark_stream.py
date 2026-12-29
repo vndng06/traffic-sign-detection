@@ -50,7 +50,7 @@ def main():
     if len(frames) != 500 or any(f is None for f in frames):
         raise ValueError("Expected 500 readable test images")
     video = ROOT_DIR / "reports/demo/vietnam_street_demo.mp4"
-    output = ROOT_DIR / "reports/benchmark/stream_benchmark.csv"
+    output = ROOT_DIR / "reports/v1/benchmark/stream_benchmark.csv"
     rows = []
 
     def record(row):
