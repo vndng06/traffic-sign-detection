@@ -47,8 +47,9 @@ if str(_SRC_DIR) not in sys.path:
 import p2_model  # noqa: F401
 import speed_verifier as sv
 from benchmark_cpu import CPURunner, decode_detections, preprocess_bgr_frame
-from verify_v2_dataset import VN_FINAL
 from evaluate import resolve_split_dirs
+
+VN_FINAL = Path("data/processed_v2")
 from export_quantize import file_size_mb
 from inference_pipeline import load_export_manifest
 

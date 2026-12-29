@@ -47,7 +47,8 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from ultralytics.nn.tasks import ClassificationModel
 
 from build_v2_dataset import LIGHTS, parse, rows, sha
-from verify_v2_dataset import VN_FINAL
+
+VN_FINAL = Path("data/processed_v2")
 
 # All 12 speed-limit classes in D.yaml (including 57 = 10km/h via QCVN 41 synthesis)
 SPEED_CLASS_IDS = (2, 12, 39, 40, 41, 57, 58, 59, 60, 61, 62, 63)

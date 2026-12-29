@@ -13,8 +13,11 @@ import torch
 from ultralytics import YOLO
 from ultralytics.cfg import get_cfg
 
-from verify_v2_dataset import COCO_SHA, WEIGHTS, sha
+from build_v2_dataset import sha
 from p2_model import GatedP2, build_model, shared_hash
+
+WEIGHTS = Path("ckpt/pretrained/yolo26n.pt")
+COCO_SHA = "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef"
 
 
 class P2Tests(unittest.TestCase):

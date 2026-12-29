@@ -38,7 +38,7 @@ Tải từ [thư mục Google Drive của dự án](https://drive.google.com/dri
 |---|---|---:|
 | [`ckpt.zip`](https://drive.google.com/file/d/13whJY-SSSl5zp4OkB3Y_UeBZQvDfR1dH/view?usp=sharing) | Trọng số PyTorch và OpenVINO của V1 (`v1/`), V2 (`v2/`) và `pretrained/yolo26n.pt` | 118,8 MB |
 | [`data_processed.zip`](https://drive.google.com/file/d/1YYKQG-IVT4b5DSS0rW0d8rTtV2TDQpxU/view?usp=drivesdk) | 10.043 ảnh đã tiền xử lý V1 (`train/val/test`), `classes.csv`, `data.yaml` và `calib_images.txt` | 1,17 GB |
-| [`data_processed_v2.zip`](https://drive.google.com/file/d/1PQJdH-Ia1tB0ozkE641FJxAd7zjgrZD4/view?usp=sharing) | Tập tăng cường biển nhỏ V2 (`data/processed_v2/`: `8.491` ảnh `train+aug`, `985` ảnh `val`, `D.yaml`, `R.yaml`, `SHA256SUMS`) | 1,31 GB |
+| [`data_processed_v2.zip`](https://drive.google.com/file/d/1PQJdH-Ia1tB0ozkE641FJxAd7zjgrZD4/view?usp=sharing) | Tập tăng cường biển nhỏ V2 (`data/processed_v2/`: `8.491` ảnh `train+aug`, `985` ảnh `val`, `D.yaml`, `R.yaml`) | 1,31 GB |
 
 ## Kiến trúc & cấu trúc thư mục
 
