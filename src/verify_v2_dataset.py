@@ -22,7 +22,7 @@ REVIEWED_17 = V2_DATA_ROOT / "vn_reviewed_17"
 REVIEWED_25 = V2_DATA_ROOT / "vn_reviewed_25"
 REVIEWED_59 = V2_DATA_ROOT / "vn_reviewed_59"
 REVIEWED_63 = V2_DATA_ROOT / "vn_reviewed_63"
-VN_FINAL = V2_DATA_ROOT / "vn_final"
+VN_FINAL = Path("data/processed_v2")
 WEIGHTS = Path("ckpt/pretrained/yolo26n.pt")
 
 INDEX_SHA = "1884050c030a17746c397b449df1edeb101c357f13339cce5541146eafc6dbdc"
@@ -163,14 +163,14 @@ def verify(root: Path = VN_FINAL) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verify V2 dataset batches and vn_final split.")
-    parser.add_argument("--target", choices=("vn_final", "batches", "all"), default="vn_final")
+    parser = argparse.ArgumentParser(description="Verify V2 dataset batches and data/processed_v2 split.")
+    parser.add_argument("--target", choices=("processed_v2", "vn_final", "batches", "all"), default="processed_v2")
     args = parser.parse_args()
     out = {}
     if args.target in ("batches", "all"):
         out["batches"] = verify_batches()
-    if args.target in ("vn_final", "all"):
-        out["vn_final"] = verify()
+    if args.target in ("processed_v2", "vn_final", "all"):
+        out["processed_v2"] = verify()
     print(json.dumps(out, indent=2))
 
 

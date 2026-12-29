@@ -157,7 +157,7 @@ def verify_step1_inputs() -> tuple[list[Path], dict[str, Any]]:
     # Confirm zero leakage against val (V1 & vn_final) and test (1,013 stems, filename-only check)
     cal_stems = {p.stem for p in calib_paths}
     val_v1_stems = {p.stem for p in (ROOT / "data/processed/val/images").iterdir()}
-    val_v2_stems = {p.stem for p in (ROOT / "data/generalization/v2/vn_final/val/images").iterdir()}
+    val_v2_stems = {p.stem for p in (ROOT / "data/processed_v2/val/images").iterdir()}
     test_stems = {p.stem for p in (ROOT / "data/processed/test/images").iterdir()}
     if (cal_stems & val_v1_stems) or (cal_stems & val_v2_stems) or (cal_stems & test_stems):
         raise ValueError("Leakage detected between calib_images.txt and val/test splits!")
