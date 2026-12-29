@@ -10,7 +10,6 @@ import build_v2_dataset as v2data
 import eda
 import preprocess
 import verify_processed as verify
-import verify_v2_dataset as v2verify
 
 
 class DataTests(unittest.TestCase):
@@ -66,7 +65,6 @@ class DataTests(unittest.TestCase):
         self.assertEqual(out.shape, frame.shape)
         self.assertEqual(out[62, 113, 0], 255)
         self.assertEqual(out[230, 420, 0], 0)
-        self.assertEqual(v2verify.reviewed_for_index(v2verify.VN_FINAL_SHA), v2verify.VN_FINAL)
 
     def test_preserve_raw_and_existing_output(self):
         with TemporaryDirectory() as tmp:

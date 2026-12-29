@@ -14,7 +14,7 @@ Bài toán phát hiện biển báo giao thông tại Việt Nam trên thiết b
 
 Dự án giải quyết trọn vẹn từ dữ liệu đến triển khai CPU:
 
-- **Lọc dữ liệu & kiểm soát rò rỉ:** Khử trùng MD5 và gom cụm pHash chéo tập trên `10.043` ảnh 82 lớp, tắt lật ngang (`fliplr=0.0`) cho 20 lớp nhạy hướng và bổ sung mẫu biển nhỏ có kiểm duyệt cho bộ huấn luyện V2 (`vn_final/D`).
+- **Lọc dữ liệu & kiểm soát rò rỉ:** Khử trùng MD5 và gom cụm pHash chéo tập trên `10.043` ảnh 82 lớp, tắt lật ngang (`fliplr=0.0`) cho 20 lớp nhạy hướng và bổ sung mẫu biển nhỏ có kiểm duyệt cho bộ huấn luyện V2 (`data/processed_v2`).
 - **Pipeline 2 tầng cho biển nhỏ (V2):** Kết hợp detector 4 tầng `yolo26n_p2` (`stride = 4`, khởi tạo `P3 Weight Transfer`, nén `OV_INT8_MP` giữ đầu Detect ở `FP32`) với bộ phân loại chọn lọc `yolo26n_cls13` (`OV_FP16`) chỉ kích hoạt trên các dự đoán biển tốc độ.
 - **Suy luận thuần CPU đa luồng:** Chạy đồng bộ cho ảnh tĩnh và bất đồng bộ (`Async × 4, Q=1`) vượt `35 FPS` trên luồng video bằng Intel Core Ultra 5 125U.
 - **Ứng dụng đối chứng Streamlit:** So sánh trực tiếp hai phiên bản (PyTorch `FP32` hoặc OpenVINO `INT8` / `INT8_MP`) trên ảnh, clip hành trình và video tải lên.
@@ -28,7 +28,7 @@ Dự án giải quyết trọn vẹn từ dữ liệu đến triển khai CPU:
 ## Dữ liệu & trọng số
 
 - **Dữ liệu gốc (V1):** [Traffic-sign-detection-VietNam](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) — lọc từ `10.157` ảnh còn `10.043` ảnh (`8.036 train`, `994 val`, `1.013 test`, 82 lớp, 400 ảnh hiệu chuẩn INT8 lấy từ `train`).
-- **Tập tăng cường (V2 — `vn_final/D`):** Rà nhãn, loại 148 ảnh ngoài bối cảnh và tăng cường biển nhỏ `8–<16 px` (`8.491` ảnh `train+aug`, `985` ảnh `val`, giữ nguyên `1.013` ảnh `test`). Đánh giá bổ sung trên `724` khung độc lập theo ánh sáng và thời tiết (RoadBuddy, Phenikaa, camera đêm, thao trường).
+- **Tập tăng cường (V2 — `data/processed_v2`):** Rà nhãn, loại 148 ảnh ngoài bối cảnh và tăng cường biển nhỏ `8–<16 px` (`8.491` ảnh `train+aug`, `985` ảnh `val`, giữ nguyên `1.013` ảnh `test`). Đánh giá bổ sung trên `724` khung độc lập theo ánh sáng và thời tiết (RoadBuddy, Phenikaa, camera đêm, thao trường).
 
 ### Tải trọng số (`ckpt`) & dữ liệu đã xử lý (`data/processed`)
 
@@ -37,7 +37,8 @@ Tải từ [thư mục Google Drive của dự án](https://drive.google.com/dri
 | Gói tải về | Nội dung | Dung lượng |
 |---|---|---:|
 | [`ckpt.zip`](https://drive.google.com/file/d/13whJY-SSSl5zp4OkB3Y_UeBZQvDfR1dH/view?usp=sharing) | Trọng số PyTorch và OpenVINO của V1 (`v1/`), V2 (`v2/`) và `pretrained/yolo26n.pt` | 118,8 MB |
-| [`data_processed.zip`](https://drive.google.com/file/d/1YYKQG-IVT4b5DSS0rW0d8rTtV2TDQpxU/view?usp=drivesdk) | 10.043 ảnh đã tiền xử lý (`train/val/test`), `classes.csv`, `data.yaml` và `calib_images.txt` | 1,17 GB |
+| [`data_processed.zip`](https://drive.google.com/file/d/1YYKQG-IVT4b5DSS0rW0d8rTtV2TDQpxU/view?usp=drivesdk) | 10.043 ảnh đã tiền xử lý V1 (`train/val/test`), `classes.csv`, `data.yaml` và `calib_images.txt` | 1,17 GB |
+| [`data_processed_v2.zip`](https://drive.google.com/file/d/1PQJdH-Ia1tB0ozkE641FJxAd7zjgrZD4/view?usp=sharing) | Tập tăng cường biển nhỏ V2 (`data/processed_v2/`: `8.491` ảnh `train+aug`, `985` ảnh `val`, `D.yaml`, `R.yaml`) | 1,31 GB |
 
 ## Kiến trúc & cấu trúc thư mục
 
@@ -141,7 +142,7 @@ uv venv --python 3.11 .venv
 uv pip install --python .\.venv\Scripts\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cpu
 uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
 
-# 3. Tải và giải nén ckpt.zip + data_processed.zip vào thư mục gốc dự án
+# 3. Tải và giải nén ckpt.zip + data_processed.zip (và data_processed_v2.zip nếu huấn luyện/kiểm thử V2) vào thư mục gốc dự án
 ```
 
 ## Hướng dẫn sử dụng
@@ -174,3 +175,11 @@ $py = ".\.venv\Scripts\python.exe"
 - **Tham khảo:**
   - Dữ liệu gốc: [Traffic-sign-detection-VietNam (`star092304`)](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam)
   - Kiến trúc & triển khai: [Ultralytics YOLO](https://github.com/ultralytics/ultralytics), [Intel OpenVINO & NNCF](https://docs.openvino.ai/), Quy chuẩn kỹ thuật quốc gia về báo hiệu đường bộ (QCVN 41:2019/BGTVT).
+
+## Giới hạn
+
+- **Ban đêm & chói đèn pha:** Ánh đèn pha phản quang làm lóa mặt biển và mất tương phản ký hiệu. Trên `RoadBuddy Ban đêm` (98 khung) và `Camera đêm V1` (168 khung), hệ thống khoanh đúng mặt biển (`87,2%–91,3%` Precision) nhưng phân loại đúng lớp mới đạt `37,1%` và `21,4%` F1 (`42,9%–58,3%` chuỗi đúng), chưa đọc được lớp với biển nhỏ `8–<16 px` trong điều kiện tối.
+- **Mưa & đường ướt:** Nước bám kính lái, bóng phản chiếu mặt đường và nhòe chuyển động làm mờ chi tiết biển. Trên `RoadBuddy Đường ướt` (56 khung), tỷ lệ chuỗi đúng lớp đạt `42,9%` (`15/35`, Recall biển nhỏ `13,8%`); trên `Phenikaa Nhóm mưa` (22 khung), mô hình định vị không báo nhầm nhưng mới phân loại đúng `1/9` hộp (`25,0%` Precision).
+- **Trời chói & ngược sáng:** Khi biển đặt trên nền trời gắt, mặt biển bị tối sẫm nên dễ bỏ sót hoặc nhầm ký hiệu; trên `RoadBuddy Trời chói` (77 khung), F1 đúng lớp đạt `26,7%` (`6/19` chuỗi đúng).
+- **Biển xa mờ & ngoài danh mục 82 lớp:** Trên camera góc rộng thực tế, các biển không nằm trong 82 lớp huấn luyện (cấm xe đạp, cấm người đi bộ, cầu vượt bộ hành — `148` hộp trong 7 tập kiểm tra ngoài phân bố) dễ bị ép gán sang lớp gần giống, kéo giảm Precision phân loại (`25,0%–67,6%`) dù định vị mặt biển vẫn đạt `87,2%–100%`.
+- **Độ trễ hàng đợi ở chế độ video Async:** Với `Async × 4, Q=1`, thông lượng đạt `35–36 FPS` nhưng độ trễ từng khung tính cả thời gian chờ hàng đợi vào khoảng `132 ms` (vượt ngưỡng `33,3 ms`).

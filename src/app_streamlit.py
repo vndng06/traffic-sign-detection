@@ -62,7 +62,7 @@ MODEL_DISPLAY = {
     "yolo26n_p2": "V2 Chốt · P2 + P3 Transfer 150ep (Mặc định V2 — Đỉnh biển nhỏ)",
     "yolo26n_sizew": "V2 · YOLO26n Size-Weighted (P3–P5 — Nhanh nhất >40 FPS)",
     "yolo26n_gated_p2": "V2 · GatedP2 + P3 Transfer 150ep (mAP@50–95 cao nhất)",
-    "yolo26n_base": "V2 · YOLO26n Base (Tập D vn_final)",
+    "yolo26n_base": "V2 · YOLO26n Base (Tập D processed_v2)",
     "yolo26n": "V1 Mốc · YOLO26n (Mặc định V1 — NMS-free, DFL-free)",
     "yolo26s": "V1 · YOLO26s (Small — NMS-free, DFL-free)",
     "yolo11n": "V1 · YOLO11n (Baseline — NMS + DFL)",

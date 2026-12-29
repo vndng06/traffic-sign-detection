@@ -50,13 +50,11 @@ __pycache__/
 !/reports/v2/phase4_test/*.csv
 !/reports/v2/phase4_test/*.json
 !/reports/v2/phase4_test/*.png
-!/reports/v2/phase4_test/SHA256SUMS
 !/reports/v2/phase4_weather_external/
 /reports/v2/phase4_weather_external/*
 !/reports/v2/phase4_weather_external/*.csv
 !/reports/v2/phase4_weather_external/*.json
 !/reports/v2/phase4_weather_external/*.png
-!/reports/v2/phase4_weather_external/SHA256SUMS
 
 # Tài liệu nội bộ & Markdown (chỉ đưa README.md lên Git)
 /docs/
