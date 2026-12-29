@@ -1,0 +1,521 @@
+{
+  "yolo26n_base": {
+    "model": "yolo26n_base",
+    "role": "detector",
+    "imgsz": 640,
+    "opset": 17,
+    "nms_free": true,
+    "input_name": "images",
+    "output_shape": [
+      1,
+      300,
+      6
+    ],
+    "source_sha256": "5f15708b10632b29d391fde80d1d9aaa575ef687857a0703315c64e4c31a5222",
+    "calib_file": "data/processed/calib_images.txt",
+    "calib_file_sha256": "37ae50a1b6c69272158869182ac4e8e7b95fb0503ee7ee559dc4e125e72292d7",
+    "calib_images": 400,
+    "elapsed_sec": 102.3,
+    "artifacts": {
+      "pytorch_fp32": {
+        "path": "../pytorch/yolo26n_base.pt",
+        "format_code": "PYTORCH_FP32",
+        "bytes": 5548926,
+        "size_mb": 5.29,
+        "sha256": "5f15708b10632b29d391fde80d1d9aaa575ef687857a0703315c64e4c31a5222"
+      },
+      "openvino_int8": {
+        "path": "yolo26n_base/int8/yolo26n_base_int8.xml",
+        "format_code": "OV_INT8",
+        "calib_images": 400,
+        "mixed_precision": false,
+        "ignored_head_ops": 0,
+        "bytes": 3417918,
+        "size_mb": 3.26,
+        "sha256": "01549774645dd93e289c839899ea50b9045722c1c607b2d76844df6625445fab",
+        "xml_sha256": "417bce6a841ac31fe0163c7c7f0afeee44f3150b1ebb17e28c8ed27649a8d32a",
+        "bin_sha256": "00c44ebdf20af27bedb247dd1b865d44dc293c438c48cb7947116966d1efc48f",
+        "xml_bytes": 843350,
+        "bin_bytes": 2574568
+      },
+      "openvino_int8_mp": {
+        "path": "yolo26n_base/int8_mp/yolo26n_base_int8_mp.xml",
+        "format_code": "OV_INT8_MP",
+        "calib_images": 400,
+        "mixed_precision": true,
+        "head_precision": "FP32",
+        "ignored_head_ops": 142,
+        "bytes": 3793855,
+        "size_mb": 3.62,
+        "sha256": "6ddecd0f5c82ce94f1c735ce7513d6aa2b2674467b4b54e627479c3b2c2085f0",
+        "xml_sha256": "f91114e6a8c5d827a48cf85a2ccd89807d699bdd13ccde251188a00fb3e54743",
+        "bin_sha256": "8fd9af8485f50a687774a2b5bdd91a245da9e44f9509e855c0f346a7e7fda2cd",
+        "xml_bytes": 769815,
+        "bin_bytes": 3024040
+      }
+    },
+    "sanity_check": {
+      "onnx_fp32": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.929067,
+        "max_abs_diff_vs_pytorch_fp32": 641.52386,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 1.0,
+        "mean_matched_score_abs_diff": 0.0
+      },
+      "openvino_int8": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.886684,
+        "max_abs_diff_vs_pytorch_fp32": 638.85284,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.9749,
+        "mean_matched_score_abs_diff": 0.03676
+      },
+      "openvino_int8_mp": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.878118,
+        "max_abs_diff_vs_pytorch_fp32": 638.40936,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.98548,
+        "mean_matched_score_abs_diff": 0.00675
+      }
+    }
+  },
+  "yolo26n_sizew": {
+    "model": "yolo26n_sizew",
+    "role": "detector",
+    "imgsz": 640,
+    "opset": 17,
+    "nms_free": true,
+    "input_name": "images",
+    "output_shape": [
+      1,
+      300,
+      6
+    ],
+    "source_sha256": "441e9624ef9089dd6468fcf6f3f61fe31e0ea5a4f3295e2ab0396655baf9249a",
+    "calib_file": "data/processed/calib_images.txt",
+    "calib_file_sha256": "37ae50a1b6c69272158869182ac4e8e7b95fb0503ee7ee559dc4e125e72292d7",
+    "calib_images": 400,
+    "elapsed_sec": 83.36,
+    "artifacts": {
+      "pytorch_fp32": {
+        "path": "../pytorch/yolo26n_sizew.pt",
+        "format_code": "PYTORCH_FP32",
+        "bytes": 5548926,
+        "size_mb": 5.29,
+        "sha256": "441e9624ef9089dd6468fcf6f3f61fe31e0ea5a4f3295e2ab0396655baf9249a"
+      },
+      "openvino_int8": {
+        "path": "yolo26n_sizew/int8/yolo26n_sizew_int8.xml",
+        "format_code": "OV_INT8",
+        "calib_images": 400,
+        "mixed_precision": false,
+        "ignored_head_ops": 0,
+        "bytes": 3418750,
+        "size_mb": 3.26,
+        "sha256": "3f1dbb47a4fb27ed895025712ebc5b2bac2960697e61a286ac13fd9821d1b2de",
+        "xml_sha256": "a240bb42ee466316af67f64a9a497e327e0a558e1793326895f895502d24450d",
+        "bin_sha256": "e1d2eed0580f9d881d62058b2927dfc80e52707b084e069cf406f31fc6223a8e",
+        "xml_bytes": 844158,
+        "bin_bytes": 2574592
+      },
+      "openvino_int8_mp": {
+        "path": "yolo26n_sizew/int8_mp/yolo26n_sizew_int8_mp.xml",
+        "format_code": "OV_INT8_MP",
+        "calib_images": 400,
+        "mixed_precision": true,
+        "head_precision": "FP32",
+        "ignored_head_ops": 142,
+        "bytes": 3794046,
+        "size_mb": 3.62,
+        "sha256": "be323af3de322bf7638034012a230531cf7eaa4e0f626b72dc468087e394f781",
+        "xml_sha256": "c2d14a94c275793777a69f328dfae38c43eb533c01ac5fe633e753ef3e2847e1",
+        "bin_sha256": "2d027d9910ca83d2aadaeded88c3f8e964898a190986e8e2a35024250a9719d8",
+        "xml_bytes": 769990,
+        "bin_bytes": 3024056
+      }
+    },
+    "sanity_check": {
+      "onnx_fp32": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.928392,
+        "max_abs_diff_vs_pytorch_fp32": 637.95697,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 1.0,
+        "mean_matched_score_abs_diff": 0.0
+      },
+      "openvino_int8": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.869543,
+        "max_abs_diff_vs_pytorch_fp32": 637.75995,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.96984,
+        "mean_matched_score_abs_diff": 0.03655
+      },
+      "openvino_int8_mp": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.879806,
+        "max_abs_diff_vs_pytorch_fp32": 637.78918,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.98851,
+        "mean_matched_score_abs_diff": 0.00659
+      }
+    }
+  },
+  "yolo26n_p2": {
+    "model": "yolo26n_p2",
+    "role": "detector",
+    "imgsz": 640,
+    "opset": 17,
+    "nms_free": true,
+    "input_name": "images",
+    "output_shape": [
+      1,
+      300,
+      6
+    ],
+    "source_sha256": "5360e4268637991b85a25e03e3d6b1e69f5540eab8782ec3d3e863dbca3261ff",
+    "calib_file": "data/processed/calib_images.txt",
+    "calib_file_sha256": "37ae50a1b6c69272158869182ac4e8e7b95fb0503ee7ee559dc4e125e72292d7",
+    "calib_images": 400,
+    "elapsed_sec": 137.71,
+    "artifacts": {
+      "pytorch_fp32": {
+        "path": "../pytorch/yolo26n_p2.pt",
+        "format_code": "PYTORCH_FP32",
+        "bytes": 5928096,
+        "size_mb": 5.65,
+        "sha256": "5360e4268637991b85a25e03e3d6b1e69f5540eab8782ec3d3e863dbca3261ff"
+      },
+      "openvino_int8": {
+        "path": "yolo26n_p2/int8/yolo26n_p2_int8.xml",
+        "format_code": "OV_INT8",
+        "calib_images": 400,
+        "mixed_precision": false,
+        "ignored_head_ops": 0,
+        "bytes": 3890238,
+        "size_mb": 3.71,
+        "sha256": "7ca61206e7ee6804cc5ec6b30ec01aa10be69e86b0644bc3043ba6c7c3338ec0",
+        "xml_sha256": "6b2279f6b5ad1ddec5a04281420f0a5e7f1c8aa71dfa2833e469cad7d587b047",
+        "bin_sha256": "4c20fec065cd0d6b5125d7b910b5f39a8d8e457d2ee59d7eef695a78e3c9ebcc",
+        "xml_bytes": 971686,
+        "bin_bytes": 2918552
+      },
+      "openvino_int8_mp": {
+        "path": "yolo26n_p2/int8_mp/yolo26n_p2_int8_mp.xml",
+        "format_code": "OV_INT8_MP",
+        "calib_images": 400,
+        "mixed_precision": true,
+        "head_precision": "FP32",
+        "ignored_head_ops": 176,
+        "bytes": 4307487,
+        "size_mb": 4.11,
+        "sha256": "291e64440082d13f1576421ec73659f712084ad04bd28b437f0446ac0f928dc2",
+        "xml_sha256": "161596f408e49dd2c2d54127f882c4dbb49fcc2075651c5ce265e824db207abb",
+        "bin_sha256": "c6e559b8ce453f6d3124a907e64cf0a6d3cb1fa3ae22f69893012938f5f9928a",
+        "xml_bytes": 871143,
+        "bin_bytes": 3436344
+      }
+    },
+    "sanity_check": {
+      "onnx_fp32": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.929584,
+        "max_abs_diff_vs_pytorch_fp32": 637.51691,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 1.0,
+        "mean_matched_score_abs_diff": 0.0
+      },
+      "openvino_int8": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.884627,
+        "max_abs_diff_vs_pytorch_fp32": 635.52631,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.98209,
+        "mean_matched_score_abs_diff": 0.05364
+      },
+      "openvino_int8_mp": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.885653,
+        "max_abs_diff_vs_pytorch_fp32": 638.21069,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.98962,
+        "mean_matched_score_abs_diff": 0.00526
+      }
+    }
+  },
+  "yolo26n_gated_p2": {
+    "model": "yolo26n_gated_p2",
+    "role": "detector",
+    "imgsz": 640,
+    "opset": 17,
+    "nms_free": true,
+    "input_name": "images",
+    "output_shape": [
+      1,
+      300,
+      6
+    ],
+    "source_sha256": "bf3fdb71615508c1a71a6745463886e1dd59447a5d9a47a33a1a923b84f7399c",
+    "calib_file": "data/processed/calib_images.txt",
+    "calib_file_sha256": "37ae50a1b6c69272158869182ac4e8e7b95fb0503ee7ee559dc4e125e72292d7",
+    "calib_images": 400,
+    "elapsed_sec": 123.5,
+    "artifacts": {
+      "pytorch_fp32": {
+        "path": "../pytorch/yolo26n_gated_p2.pt",
+        "format_code": "PYTORCH_FP32",
+        "bytes": 5929046,
+        "size_mb": 5.65,
+        "sha256": "bf3fdb71615508c1a71a6745463886e1dd59447a5d9a47a33a1a923b84f7399c"
+      },
+      "openvino_int8": {
+        "path": "yolo26n_gated_p2/int8/yolo26n_gated_p2_int8.xml",
+        "format_code": "OV_INT8",
+        "calib_images": 400,
+        "mixed_precision": false,
+        "ignored_head_ops": 0,
+        "bytes": 3900277,
+        "size_mb": 3.72,
+        "sha256": "1d3aefe310234479f3c1e24e5f9cef1f9f1f715aa16b5ebea7cfb2283ee9afa8",
+        "xml_sha256": "f898d31438af100beec1cdc9297a0ce0568a3a12d580d6329646df7fcfe9f5be",
+        "bin_sha256": "9f399cbb603bd7dfa170d62c9e8cd71e99cea2980d139e6c3c8c4c52e4a261bc",
+        "xml_bytes": 981597,
+        "bin_bytes": 2918680
+      },
+      "openvino_int8_mp": {
+        "path": "yolo26n_gated_p2/int8_mp/yolo26n_gated_p2_int8_mp.xml",
+        "format_code": "OV_INT8_MP",
+        "calib_images": 400,
+        "mixed_precision": true,
+        "head_precision": "FP32",
+        "ignored_head_ops": 176,
+        "bytes": 4317530,
+        "size_mb": 4.12,
+        "sha256": "1b0cb03ea4d0c351d13e6d50e0df107f4bf78e862d60c7a1ce7c1eb3699f094d",
+        "xml_sha256": "5c30714102ec97f32a76fd41c03fe3fac34f808c18c8da52e6b13f31c06ba0b4",
+        "bin_sha256": "b6e81bec462dd3c96728a17313acad994a689e2936a066533405d28740304863",
+        "xml_bytes": 881050,
+        "bin_bytes": 3436480
+      }
+    },
+    "sanity_check": {
+      "onnx_fp32": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.937959,
+        "max_abs_diff_vs_pytorch_fp32": 636.97388,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 1.0,
+        "mean_matched_score_abs_diff": 0.0
+      },
+      "openvino_int8": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.868637,
+        "max_abs_diff_vs_pytorch_fp32": 638.44006,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.97701,
+        "mean_matched_score_abs_diff": 0.0209
+      },
+      "openvino_int8_mp": {
+        "sample_images": 5,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          300,
+          6
+        ],
+        "mean_cosine_vs_pytorch_fp32": 0.876811,
+        "max_abs_diff_vs_pytorch_fp32": 637.09265,
+        "pt_dets_ge_0275": 8,
+        "fmt_dets_ge_0275": 8,
+        "matched_same_cls_ge_0275": 8,
+        "match_rate_vs_pt": 1.0,
+        "mean_matched_iou": 0.98259,
+        "mean_matched_score_abs_diff": 0.00686
+      }
+    }
+  },
+  "yolo26n_cls13": {
+    "model": "yolo26n_cls13",
+    "role": "speed_verifier_13cls",
+    "imgsz": 128,
+    "opset": 17,
+    "nms_free": false,
+    "input_name": "images",
+    "output_shape": [
+      1,
+      13
+    ],
+    "source_sha256": "d59ae286863deee178ab0084131bc76fc99229f21a0e1b34216126f8fb310b37",
+    "elapsed_sec": 1.91,
+    "artifacts": {
+      "pytorch_fp32": {
+        "path": "../pytorch/yolo26n_cls13.pt",
+        "format_code": "PYTORCH_FP32",
+        "bytes": 6300874,
+        "size_mb": 6.01,
+        "sha256": "d59ae286863deee178ab0084131bc76fc99229f21a0e1b34216126f8fb310b37"
+      },
+      "openvino_fp16": {
+        "path": "yolo26n_cls13/fp16/yolo26n_cls13_fp16.xml",
+        "format_code": "OV_FP16",
+        "input_shape": [
+          1,
+          3,
+          128,
+          128
+        ],
+        "output_shape": [
+          1,
+          13
+        ],
+        "bytes": 3293181,
+        "size_mb": 3.14,
+        "sha256": "06c905fd6918af6dd109a98c53ba295d5695e551be141af64d50615d830582bd",
+        "xml_sha256": "12ae50c7df8a47d35074a6fc8d2fd8ca27e183998e6db8dcc6dcd241321acf44",
+        "bin_sha256": "062d70f2b1698908fd625883d9e05ec8b808c566fef01da984b3ea3fdbc40bc9",
+        "xml_bytes": 207659,
+        "bin_bytes": 3085522
+      }
+    },
+    "sanity_check": {
+      "onnx_fp32": {
+        "sample_crops": 16,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          13
+        ],
+        "cosine_vs_pytorch_fp32": 1.0,
+        "max_abs_diff_vs_pytorch_fp32": 0.0,
+        "top1_agreement_vs_pytorch_fp32": 1.0
+      },
+      "openvino_fp16": {
+        "sample_crops": 16,
+        "shape_ok": true,
+        "finite": true,
+        "shape": [
+          1,
+          13
+        ],
+        "prob_sum_mean": 1.0,
+        "cosine_vs_pytorch_fp32": 1.0,
+        "max_abs_diff_vs_pytorch_fp32": 0.000171,
+        "top1_agreement_vs_pytorch_fp32": 1.0
+      }
+    }
+  }
+}

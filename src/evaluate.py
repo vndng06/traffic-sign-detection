@@ -310,9 +310,9 @@ def infer_exp_name(weights_path: Path) -> str:
 
 
 def discover_ckpt_weights(ckpt_root: Path) -> list[Path]:
-    """Find trained best.pt (or fallback last.pt) checkpoints inside ckpt/main and ckpt/ablation."""
+    """Find trained best.pt (or fallback last.pt) checkpoints inside ckpt/v1/pytorch (or legacy main/ablation)."""
     found: list[Path] = []
-    for group in ("main", "ablation"):
+    for group in ("v1/pytorch", "v2/pytorch", "main", "ablation"):
         group_dir = ckpt_root / group
         if not group_dir.exists():
             continue
@@ -334,7 +334,7 @@ def parse_args() -> argparse.Namespace:
         "--weights",
         type=Path,
         default=None,
-        help="Path to trained .pt weights or checkpoint directory (e.g. ckpt/main/yolo11n_processed_640)",
+        help="Path to trained .pt weights or checkpoint directory (e.g. ckpt/v1/pytorch/yolo26n)",
     )
     target_group.add_argument(
         "--all-ckpt",
@@ -356,7 +356,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--iou", type=float, default=0.60, help="NMS IoU threshold for one-to-many predictions")
     parser.add_argument("--max-det", type=int, default=300, help="Max detections per image")
     parser.add_argument("--device", type=str, default=None, help="Device: '0' or 'cpu'")
-    parser.add_argument("--out-dir", type=Path, default=Path("reports/eval"), help="Output directory")
+    parser.add_argument("--out-dir", type=Path, default=Path("reports/v1/eval"), help="Output directory")
     args = parser.parse_args()
     if min(args.imgsz, args.batch, args.max_det) <= 0 or not (0 <= args.conf <= 1 and 0 <= args.iou <= 1):
         parser.error("imgsz, batch and max-det must be positive, conf and iou must be in [0,1]")

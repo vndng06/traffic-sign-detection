@@ -1,21 +1,34 @@
 # Phát hiện 82 lớp biển báo giao thông Việt Nam trên CPU
 
-Hệ thống phát hiện **82 lớp biển báo giao thông Việt Nam** tối ưu chạy trực tiếp trên **CPU laptop** bằng lượng tử hóa OpenVINO INT8, kèm ứng dụng đối chứng Streamlit.
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-%E2%89%A52.5-EE4C2C?logo=pytorch&logoColor=white)
+![Ultralytics](https://img.shields.io/badge/Ultralytics-%E2%89%A58.4-0052FF)
+![OpenVINO](https://img.shields.io/badge/OpenVINO-%E2%89%A52024.4-0068B5?logo=intel&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-%E2%89%A51.68-FF4B4B?logo=streamlit&logoColor=white)
 
----
+Hệ thống phát hiện 82 lớp biển báo giao thông Việt Nam chạy trực tiếp trên CPU laptop bằng OpenVINO INT8, kèm giao diện Streamlit so sánh hai mô hình song song trên ảnh và video hành trình.
 
-## 1. Mục tiêu
+## Tổng quan & tính năng chính
 
-- **Kiểm soát dữ liệu:** Loại bỏ rò rỉ trùng cảnh giữa `train/val/test`, chuẩn hóa 82 lớp tiếng Việt và kiểm chứng tắt lật ngang (`fliplr=0.0`) để bảo vệ 20 lớp nhạy hướng.
-- **Tối ưu triển khai CPU:** So sánh 4 mô hình YOLO chuẩn (`YOLO11n`, `YOLO11s`, `YOLO26n`, `YOLO26s`) trên **22 cấu hình** lượng tử hóa (PyTorch FP32, ONNX FP32/INT8, OpenVINO FP16/INT8/INT8 mixed) để giảm dung lượng, tăng FPS mà vẫn giữ độ chính xác trên biển nhỏ (`AP_S`).
+Bài toán phát hiện biển báo giao thông tại Việt Nam trên thiết bị không có GPU thường vấp hai điểm khó: dữ liệu gốc nhiều ảnh trùng cảnh giữa `train/val/test` dễ làm lệch kết quả đánh giá, và biển báo nhỏ/xa (`8–<16 px`) hay biển tốc độ rất dễ bị bỏ sót hoặc tụt mạnh độ chính xác khi lượng tử hóa `INT8`.
 
----
+Dự án giải quyết trọn vẹn từ dữ liệu đến triển khai CPU:
 
-## 2. Công nghệ & Dữ liệu
+- **Lọc dữ liệu & kiểm soát rò rỉ:** Khử trùng MD5 và gom cụm pHash chéo tập trên `10.043` ảnh 82 lớp, tắt lật ngang (`fliplr=0.0`) cho 20 lớp nhạy hướng và bổ sung mẫu biển nhỏ có kiểm duyệt cho bộ huấn luyện V2 (`vn_final/D`).
+- **Pipeline 2 tầng cho biển nhỏ (V2):** Kết hợp detector 4 tầng `yolo26n_p2` (`stride = 4`, khởi tạo `P3 Weight Transfer`, nén `OV_INT8_MP` giữ đầu Detect ở `FP32`) với bộ phân loại chọn lọc `yolo26n_cls13` (`OV_FP16`) chỉ kích hoạt trên các dự đoán biển tốc độ.
+- **Suy luận thuần CPU đa luồng:** Chạy đồng bộ cho ảnh tĩnh và bất đồng bộ (`Async × 4, Q=1`) vượt `35 FPS` trên luồng video bằng Intel Core Ultra 5 125U.
+- **Ứng dụng đối chứng Streamlit:** So sánh trực tiếp hai phiên bản (PyTorch `FP32` hoặc OpenVINO `INT8` / `INT8_MP`) trên ảnh, clip hành trình và video tải lên.
 
-- **Dữ liệu:** [Traffic-sign-detection-VietNam](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) — xử lý từ 10.157 ảnh gốc thành **10.043 ảnh** (19.256 khung, 82 lớp: `8.036 train` / `994 val` / `1.013 test`; 0 cặp trùng MD5 & pHash ≤ 6 chéo tập; 400 ảnh hiệu chuẩn INT8 từ `train`).
-- **Huấn luyện:** Python 3.11, PyTorch, Ultralytics, Albumentations, OpenCV, `ImageHash`, `pycocotools` (NVIDIA RTX 4090).
-- **Triển khai CPU & Demo:** ONNX, `onnxslim`, ONNX Runtime, **OpenVINO** (Sync & Async `THROUGHPUT`), **NNCF** (PTQ INT8), **Streamlit** (Intel Core Ultra 5 125U).
+## Công nghệ sử dụng
+
+- **Ngôn ngữ & nền tảng:** Python `3.11`, Windows PowerShell `5.1+`.
+- **Huấn luyện & đánh giá:** PyTorch `≥ 2.5`, Ultralytics `≥ 8.4`, Albumentations `≥ 2.0`, OpenCV `≥ 4.9`, `pycocotools ≥ 2.0.7`, `ImageHash ≥ 4.3` (huấn luyện trên RTX 4090).
+- **Lượng tử hóa & triển khai CPU:** ONNX `≥ 1.16`, `onnxslim`, ONNX Runtime `≥ 1.19`, OpenVINO `≥ 2024.4`, NNCF `≥ 2.13`, Streamlit `≥ 1.68` (đo trên Intel Core Ultra 5 125U).
+
+## Dữ liệu & trọng số
+
+- **Dữ liệu gốc (V1):** [Traffic-sign-detection-VietNam](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) — lọc từ `10.157` ảnh còn `10.043` ảnh (`8.036 train`, `994 val`, `1.013 test`, 82 lớp, 400 ảnh hiệu chuẩn INT8 lấy từ `train`).
+- **Tập tăng cường (V2 — `vn_final/D`):** Rà nhãn, loại 148 ảnh ngoài bối cảnh và tăng cường biển nhỏ `8–<16 px` (`8.491` ảnh `train+aug`, `985` ảnh `val`, giữ nguyên `1.013` ảnh `test`). Đánh giá bổ sung trên `724` khung độc lập theo ánh sáng và thời tiết (RoadBuddy, Phenikaa, camera đêm, thao trường).
 
 ### Tải trọng số (`ckpt`) & dữ liệu đã xử lý (`data/processed`)
 
@@ -23,104 +36,143 @@ Tải từ [thư mục Google Drive của dự án](https://drive.google.com/dri
 
 | Gói tải về | Nội dung | Dung lượng |
 |---|---|---:|
-| [`ckpt.zip`](https://drive.google.com/file/d/1dcmW9o9auUS91nXCeNcioFBaJEDzohyV/view?usp=drivesdk) | Trọng số huấn luyện (`main`, `ablation`, `pretrained`) và bản xuất ONNX/OpenVINO (`exported`) cho 4 mô hình YOLO | 339 MB |
-| [`data_processed.zip`](https://drive.google.com/file/d/1YYKQG-IVT4b5DSS0rW0d8rTtV2TDQpxU/view?usp=drivesdk) | 10.043 ảnh đã tiền xử lý (`train/val/test`), `classes.csv`, `data.yaml` và `calib_images.txt` | 1,20 GB |
+| [`ckpt.zip`](https://drive.google.com/file/d/13whJY-SSSl5zp4OkB3Y_UeBZQvDfR1dH/view?usp=sharing) | Trọng số PyTorch và OpenVINO của V1 (`v1/`), V2 (`v2/`) và `pretrained/yolo26n.pt` | 118,8 MB |
+| [`data_processed.zip`](https://drive.google.com/file/d/1YYKQG-IVT4b5DSS0rW0d8rTtV2TDQpxU/view?usp=drivesdk) | 10.043 ảnh đã tiền xử lý (`train/val/test`), `classes.csv`, `data.yaml` và `calib_images.txt` | 1,17 GB |
 
----
+## Kiến trúc & cấu trúc thư mục
 
-## 3. Cấu trúc thư mục
+```mermaid
+flowchart LR
+    A["Khung hình BGR"] --> B["Letterbox 640×640"]
+    B --> C["yolo26n_p2 (OV_INT8_MP)"]
+    C --> D{"Biển tốc độ?"}
+    D -- "Không (~81%)" --> G["Kết quả 82 lớp"]
+    D -- "Có (~19%)" --> E["Cắt ROI 128×128"]
+    E --> F["yolo26n_cls13 (OV_FP16, RR70_90)"]
+    F --> G
+```
 
 ```text
 traffic-sign-detection/
-├── configs/
-│   └── train.yaml             # Cấu hình huấn luyện
-├── src/
-│   ├── download_data.py       # Tải dữ liệu gốc từ Hugging Face
-│   ├── eda.py                 # Kiểm toán dữ liệu (MD5, pHash, mất cân bằng)
-│   ├── preprocess.py          # Hợp nhất nhãn, cắt viền, gom cụm pHash, chia 3 tập
-│   ├── verify_processed.py    # Xác minh 14 tiêu chí sau tiền xử lý
-│   ├── scene_sensitivity.py   # Đo độ nhạy khi lọc các cụm cảnh nghi trùng
-│   ├── augmentations.py       # 7 phép Albumentations + danh sách lớp nhạy hướng / đuôi dài
-│   ├── train.py               # Huấn luyện 4 mô hình YOLO & đối chứng 2×2
-│   ├── evaluate.py            # Đánh giá COCO 82 lớp
-│   ├── export_quantize.py     # Xuất ONNX / OpenVINO FP16 / INT8 (NNCF)
-│   ├── benchmark_cpu.py       # Benchmark 22 cấu hình CPU & vẽ biểu đồ Pareto
-│   ├── benchmark_stream.py    # Đo thông lượng & P50/P95 chế độ Sync / Async
-│   ├── benchmark_dashcam.py   # Đo hiệu năng trên video hành trình
-│   ├── evaluate_dashcam.py    # Chấm độ chính xác trên mẫu khung đêm & thao trường
-│   ├── error_analysis.py      # Phân rã lỗi TP/FP/CLS/LOC/BG_FP/FN & Macro-Recall
-│   ├── inference_pipeline.py  # Pipeline CPU Async, hàng đợi hữu hạn & chia khung
-│   └── app_streamlit.py       # Ứng dụng demo Streamlit (PyTorch FP32 vs OpenVINO INT8)
-├── tests/                     # Kiểm thử tự động (unittest)
-├── reports/                   # Kết quả chốt: 4 biểu đồ chính & 7 bảng số liệu tổng hợp
+├── configs/       # Cấu hình huấn luyện và danh sách duyệt tăng cường tập D
+├── src/           # Tiền xử lý, huấn luyện, lượng tử hóa, benchmark, pipeline CPU & Streamlit
+├── tests/         # Unit test và kiểm thử giao diện Streamlit
+├── reports/
+│   ├── v1/        # Số liệu và biểu đồ V1
+│   ├── v2/        # Số liệu và biểu đồ đánh giá V2 (test 1.013 ảnh & 724 khung ngoài phân bố)
+│   └── demo/      # Video demo chạy trên Streamlit
+├── ckpt/
+│   ├── v1/        # Trọng số PyTorch và OpenVINO của V1
+│   ├── v2/        # Trọng số PyTorch và OpenVINO của V2
+│   └── pretrained/
 └── requirements.txt
 ```
 
----
+## Kết quả thực nghiệm
 
-## 4. Kết quả chính
+Đo độ trễ đồng bộ trung bình trên từng ảnh (`640×640`) bằng OpenVINO trên Intel Core Ultra 5 125U (nguồn AC) sau bước khởi động; điểm số tính trên `1.013` ảnh `test` theo thang `0–100` (`%`).
 
-### Ảnh tĩnh 82 lớp trên CPU (1.013 ảnh test, 640×640, Core Ultra 5 125U)
+<details open>
+<summary><strong>Version 2</strong></summary>
 
-| Mô hình | Cấu hình | Dung lượng | Trễ TB (ms) | FPS đồng bộ | `mAP@50` | `mAP@50–95` | `AP_S` | `AR_small` |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| YOLO11n | PyTorch FP32 | 5,30 MiB | 109,87 | 9,10 | 0,9038 | 0,7366 | 0,5857 | 0,6293 |
-| YOLO11n | OpenVINO INT8 | 3,27 MiB | 48,94 | 20,43 | 0,8958 | 0,6649 | 0,4644 | 0,5168 |
-| YOLO11n | OpenVINO INT8 mixed | 4,50 MiB | 87,75 | 11,40 | 0,9042 | 0,7354 | 0,5856 | 0,6254 |
-| YOLO11s | OpenVINO INT8 | 9,83 MiB | 57,69 | 17,33 | 0,8886 | 0,6459 | 0,4393 | 0,5110 |
-| YOLO26n | PyTorch FP32 | 5,29 MiB | 95,14 | 10,51 | 0,9141 | 0,7475 | 0,6112 | 0,6819 |
-| **YOLO26n** | **OpenVINO INT8 (Mặc định)** | **3,20 MiB** | **39,30** | **25,45** | **0,9152** | **0,7356** | **0,6107** | **0,6765** |
-| YOLO26s | ONNX FP32 | 36,52 MiB | 150,75 | 6,63 | 0,9123 | **0,7579** | **0,6181** | 0,6668 |
-| YOLO26s | OpenVINO INT8 | 10,01 MiB | 70,02 | 14,28 | 0,9116 | 0,7458 | 0,6108 | 0,6623 |
+Các nhánh V2 dùng `OV_INT8_MP` tại `conf = 0,275` kèm `yolo26n_cls13` (`OV_FP16`, `RR70_90`), mốc V1 dùng `OV_INT8` tại `conf = 0,250`. Điểm số tính trên 80 lớp biển báo (`2.091` hộp); tham số V2 gồm detector (`2,4M`) và bộ xác minh (`1,5M`).
 
-- **Mặc định — YOLO26n OpenVINO INT8:** Giảm **66,2%** dung lượng so với ONNX FP32 (`9,48 → 3,20 MiB`), **F1 = 87,83%** (`conf=0,25`), Macro-Recall **94,15%** (16 lớp đuôi dài) và **88,70%** (20 lớp nhạy hướng).
-- **DFL vs không DFL dưới INT8:** `YOLO11n/s` giảm **12,13–15,76 điểm `AP_S`** khi nén INT8 toàn phần, còn `YOLO26n` (không DFL, one-to-one) chỉ giảm **0,05 điểm `AP_S`**.
-- **Đối chứng 2×2 & độ nhạy cảnh:** Lật ngang (`fliplr=0,5`) làm giảm `mAP@50–95` trên mọi cặp thử nghiệm → giữ `fliplr=0.0`. Khi lọc cụm cảnh nghi trùng (còn 506 ảnh / 65 lớp), `mAP@50` của `YOLO26n INT8` giảm từ `0,8936` xuống `0,8529`.
+| Model | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50-95</sub> | Recall<sub>8-16</sub> | F1 | CPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> |
+|---|---:|---:|---:|---:|---:|---:|
+| `yolo26n` *(V1, INT8)* | 640 | 74.2 | 59.3 | 88.1 | **21.84** | **2.4** |
+| `yolo26n_base` + `cls13` | 640 | 74.6 | 56.9 | 89.2 | 24.02 | 4.0 |
+| `yolo26n_sizew` + `cls13` | 640 | 73.4 | 63.9 | 88.2 | 23.75 | 4.0 |
+| **`yolo26n_p2` + `cls13`** | 640 | 74.7 | **69.0** | **89.9** | 36.80 | 4.0 |
+| `yolo26n_gated_p2` + `cls13` | 640 | **74.9** | 60.7 | 88.5 | 37.27 | 4.0 |
 
-![Biên Pareto mAP và độ trễ CPU](reports/benchmark/pareto_frontier.png)
+- **Nhận diện biển nhỏ (`P2`):** Thêm tầng `P2` (`stride = 4`, khởi tạo `P3 Weight Transfer`) kéo Recall biển nhỏ `8–<16 px` lên `69,0%` (`149/216`, tăng `+9,72` điểm so với V1, 95% CI `[+0,55; +17,73]`), thêm `+61 TP` và giảm `11 FP`. Trong khi `yolo26n_sizew` tăng báo nhầm lên `286 FP` còn `yolo26n_gated_p2` lại hụt biển nhỏ (`60,7%`), `yolo26n_p2` giữ được cân bằng tốt nhất giữa Precision và Recall.
+- **Tác dụng của `OV_INT8_MP` và `yolo26n_cls13`:** Giữ đầu Detect ở `FP32` giúp mức giảm `mAP@50–95` so với `FP32` chỉ còn `0,40` điểm và cứu lại `+9` biển nhỏ so với bản `INT8` thuần. Bộ xác minh `yolo26n_cls13` (`OV_FP16`) chỉ kích hoạt trên ~18–19% ảnh có dự đoán biển tốc độ, tốn thêm `0,70–0,82 ms/ảnh` nhưng sửa đúng `16–18` ca nhầm chữ số tốc độ và lọc thêm báo nhầm nền.
+- **Tốc độ và tập ngoài phân bố:** Tổng dung lượng IR là `7,25 MiB`, chạy đạt `36,05 FPS` (`min 33,79 FPS`) trên 5 luồng video `Async × 4, Q=1`. Trên 724 khung độc lập (7 tập đêm, mưa, đường ướt, trời chói, thao trường), hệ thống vượt V1 về `mAP@50–95` trên cả 7/7 tập.
+- **Kết luận:** `yolo26n_p2 + yolo26n_cls13` (`OV_INT8_MP`) là cấu hình duy nhất vượt mốc V1 trên cả độ chính xác biển nhỏ, `F1` và `mAP@50–95`, đồng thời vẫn vượt `30 FPS` trên luồng video CPU.
 
-![Phân rã thời gian xử lý và độ chính xác sau lượng tử hóa](reports/benchmark/quantization_latency_breakdown.png)
+<p align="center">
+  <img src="reports/v2/phase4_test/v2_small_sign_pareto.png" alt="So sánh Recall biển nhỏ, F1 và độ trễ CPU của các hệ thống V2" width="720" />
+</p>
 
-### Luồng video trên CPU (`YOLO26n OpenVINO INT8`, Async × 4, hàng đợi `Q=1`)
+<p align="center">
+  <img src="reports/v2/phase4_weather_external/v2_weather_external.png" alt="So sánh V1 và V2 trên 7 tập thời tiết và ánh sáng ngoài phân bố" width="720" />
+</p>
 
-| Tập video | So sánh | Trung vị FPS | Trung vị P95 (ms) |
-|---|---|---:|---:|
-| 4 video hành trình dài | Async × 6, `Q=16` → **Async × 4, `Q=1`** | 73,51 → **66,23** | 373,2 → **118,8** (−68,2%) |
-| 6 clip camera đêm (Streamlit) | PyTorch FP32 → **OpenVINO INT8** | 6,44 → **46,17** (7,72×) | 3.785,8 → **175,0** |
+</details>
 
-![So sánh độ trễ và thông lượng trên video hành trình](reports/benchmark/dashcam_comparison.png)
+<details>
+<summary><strong>Version 1</strong></summary>
 
----
+| Model | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50-95</sub> | mAP<sup>test</sup><sub>50</sub> | AP<sub>S</sub> | CPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> |
+|---|---:|---:|---:|---:|---:|---:|
+| `YOLO11n` *(INT8)* | 640 | 66.5 | 89.6 | 46.4 | 48.94 | 2.6 |
+| `YOLO11n` *(INT8 mixed)* | 640 | 73.5 | 90.4 | 58.6 | 87.75 | 2.6 |
+| `YOLO11s` *(INT8)* | 640 | 64.6 | 88.9 | 43.9 | 57.69 | 9.4 |
+| **`YOLO26n`** *(INT8)* | 640 | 73.6 | **91.5** | **61.1** | **39.30** | **2.4** |
+| `YOLO26s` *(INT8)* | 640 | **74.6** | 91.2 | **61.1** | 70.02 | 9.5 |
 
-## 5. Cài đặt & Cách sử dụng
+- **Ảnh hưởng của DFL dưới INT8:** `YOLO11n/s` dùng đầu DFL nên giảm `12,13–15,76` điểm `AP_S` khi nén `INT8` toàn phần (`INT8 mixed` khôi phục `AP_S` nhưng làm trễ tăng lên `87,75 ms`). `YOLO26n` bỏ DFL và chạy one-to-one nên chỉ giảm `0,05` điểm `AP_S`.
+- **Đối chứng dữ liệu:** Bật lật ngang (`fliplr=0,5`) làm giảm `mAP@50–95` ở mọi cặp thử nghiệm nên dự án giữ `fliplr=0.0` cho 20 lớp nhạy hướng. Khi lọc thêm cụm cảnh nghi trùng (còn 506 ảnh / 65 lớp), `mAP@50` của `YOLO26n INT8` giảm từ `89,4%` xuống `85,3%`.
+- **Kết luận:** `YOLO26n` (`OpenVINO INT8`, `3,20 MiB`) đạt điểm cân bằng tốt nhất trên biên Pareto V1 (đạt trung vị `66,23 FPS` trên 4 video dài `Async × 4, Q=1`) và là nền tảng để phát triển V2.
 
-Yêu cầu **Windows PowerShell 5.1+** và **Python 3.11**.
+<p align="center">
+  <img src="reports/v1/benchmark/pareto_frontier.png" alt="Biên Pareto mAP và độ trễ CPU" width="720" />
+</p>
+
+<p align="center">
+  <img src="reports/v1/benchmark/quantization_latency_breakdown.png" alt="Phân rã thời gian xử lý và độ chính xác sau lượng tử hóa" width="720" />
+</p>
+
+<p align="center">
+  <img src="reports/v1/benchmark/dashcam_comparison.png" alt="So sánh độ trễ và thông lượng trên video hành trình" width="720" />
+</p>
+
+</details>
+
+## Cài đặt
+
+Yêu cầu **Windows PowerShell 5.1+** và **Python 3.11** (khuyến nghị cài `uv`).
 
 ```powershell
-# 1. Tạo môi trường & cài thư viện (CPU)
+# 1. Clone repo và tạo môi trường ảo
+git clone https://github.com/VuVDong/traffic-sign-detection.git
+cd traffic-sign-detection
 uv venv --python 3.11 .venv
+
+# 2. Cài PyTorch CPU và các thư viện phụ thuộc
 uv pip install --python .\.venv\Scripts\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cpu
 uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
 
-# 2. Tải và giải nén ckpt.zip + data_processed.zip vào thư mục gốc dự án
-
-# 3. Chạy ứng dụng demo Streamlit (http://127.0.0.1:8501)
-.\.venv\Scripts\streamlit.exe run src\app_streamlit.py --server.headless true --server.address 127.0.0.1 --server.port 8501 --browser.gatherUsageStats false --server.maxUploadSize 512
+# 3. Tải và giải nén ckpt.zip + data_processed.zip vào thư mục gốc dự án
 ```
 
-### Lệnh CLI & kiểm thử
+## Hướng dẫn sử dụng
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
-& $py -B -m unittest discover -s tests -v                                             # Chạy unit test
-& $py -B src\train.py --config configs\train.yaml --model yolo26n --dry-run          # Kiểm tra cấu hình train
-& $py -B src\export_quantize.py                                                      # Xuất & lượng tử hóa INT8
-& $py -B src\benchmark_cpu.py                                                        # Đo 22 cấu hình CPU
+
+# 1. Tải & tiền xử lý dữ liệu (nếu tự dựng lại từ đầu)
+& $py -B src\download_data.py
+& $py -B src\preprocess.py
+& $py -B src\verify_processed.py
+
+# 2. Kiểm tra cấu hình & huấn luyện (GPU)
+& $py -B src\train.py --config configs\train.yaml --model yolo26n --dry-run
+
+# 3. Xuất OpenVINO, benchmark CPU và kiểm thử
+& $py -B src\export_v2_phase4.py
+& $py -B src\benchmark_v2_phase4_cpu_video.py
+& $py -B src\inference_pipeline.py --self-check
+& $py -B -m unittest discover -s tests -v
+
+# 4. Mở giao diện demo Streamlit (http://127.0.0.1:8501)
+.\.venv\Scripts\streamlit.exe run src\app_streamlit.py --server.headless true --server.address 127.0.0.1 --server.port 8501 --browser.gatherUsageStats false --server.maxUploadSize 512
 ```
 
----
+## Nhóm thực hiện & tài liệu tham khảo
 
-## 6. Giới hạn & Hướng phát triển
-
-- Độ trễ trung bình đơn khung ở chế độ Async vẫn vượt 33,3 ms do thời gian chờ hàng đợi.
-- Trên video hành trình thực tế có nhiều biển báo nhỏ/xa, mô hình 640×640 còn bỏ sót nhiều chuỗi (`7/14` đêm, `8/34` thao trường). Nhánh `v2` tiếp tục thử nghiệm cải tiến kiến trúc/hàm mất mát cho biển nhỏ, nâng độ phân giải video kèm bộ xác minh và bổ sung dữ liệu chuyến đi mới tại Việt Nam.
+- **Nhóm thực hiện:** Vũ Văn Đông, Ngô Bảo Duy Anh, Trần Việt Cường, Vương Nguyễn Anh Đạt.
+- **Phạm vi sử dụng:** Dự án phục vụ mục đích học tập và nghiên cứu môn Deep Learning.
+- **Tham khảo:**
+  - Dữ liệu gốc: [Traffic-sign-detection-VietNam (`star092304`)](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam)
+  - Kiến trúc & triển khai: [Ultralytics YOLO](https://github.com/ultralytics/ultralytics), [Intel OpenVINO & NNCF](https://docs.openvino.ai/), Quy chuẩn kỹ thuật quốc gia về báo hiệu đường bộ (QCVN 41:2019/BGTVT).

@@ -1,0 +1,10 @@
+{
+  "evaluated_at": "2026-12-29T08:28:26+07:00",
+  "single_shot_test_evaluation": true,
+  "test_images": 1013,
+  "test_gt_boxes": 2178,
+  "test_clusters": 291,
+  "bootstrap_draws": 10000,
+  "bootstrap_seed": 42,
+  "systems_evaluated": 38
+}

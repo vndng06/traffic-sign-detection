@@ -13,7 +13,7 @@ from evaluate import build_coco_gt, resolve_split_dirs, run_coco_eval
 from inference_pipeline import ROOT_DIR, build_cpu_runner
 
 DATA = ROOT_DIR / "data/processed"
-OUT = ROOT_DIR / "reports/scene_review"
+OUT = ROOT_DIR / "reports/v1/scene_review"
 
 
 def read_rows(path: Path):
@@ -27,7 +27,7 @@ def scene_groups():
     edges = defaultdict(set)
     adjacent = set()
     pairs = []
-    for pair in read_rows(ROOT_DIR / "reports/anomalies/near_duplicates_phash.csv"):
+    for pair in read_rows(ROOT_DIR / "reports/v1/anomalies/near_duplicates_phash.csv"):
         a, b = [records.get((pair["split_" + k], pair["stem_" + k])) for k in "ab"]
         if not a or not b or int(pair["hamming_dist"]) > 6:
             continue

@@ -1,4 +1,4 @@
-"""Evaluate the night clips or the driving course separately. See reports/dashcam_report.md."""
+"""Evaluate the night clips or the driving course separately. See docs/v1/dashcam_report.md."""
 import argparse
 import csv
 import hashlib
@@ -178,7 +178,7 @@ def main():
     table = pd.DataFrame(results)
     print(table[table["clip"] == "all"].to_string(index=False))
     filename = "course_accuracy.csv" if args.course else "dashcam_accuracy.csv"
-    table.to_csv(ROOT_DIR / "reports/benchmark" / filename, index=False, float_format="%.8f")
+    table.to_csv(ROOT_DIR / "reports/v1/benchmark" / filename, index=False, float_format="%.8f")
 
 
 if __name__ == "__main__":

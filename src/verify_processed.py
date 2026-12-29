@@ -1833,7 +1833,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Independent verifier for data/processed/ dataset.")
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
-    parser.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    parser.add_argument("--reports-dir", type=Path, default=Path("reports/v1"))
     parser.add_argument("--min-box-px", type=float, default=6.0)
     parser.add_argument("--phash-threshold", type=int, default=6)
     parser.add_argument("--workers", type=int, default=min(12, (os.cpu_count() or 4) * 2))

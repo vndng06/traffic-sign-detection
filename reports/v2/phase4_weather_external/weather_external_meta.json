@@ -1,0 +1,41 @@
+{
+  "evaluated_at": "2026-12-29T09:09:25+07:00",
+  "total_unique_external_frames": 724,
+  "subsets": [
+    {
+      "condition": "RoadBuddy_Night",
+      "description": "Ban đêm (RoadBuddy A+B, 14 clip)",
+      "frames": 98
+    },
+    {
+      "condition": "RoadBuddy_WetRoad",
+      "description": "Đường ướt (RoadBuddy A+B, 8 clip)",
+      "frames": 56
+    },
+    {
+      "condition": "Phenikaa_Rain",
+      "description": "Nhóm mưa (Phenikaa, 22 khung đã duyệt)",
+      "frames": 22
+    },
+    {
+      "condition": "RoadBuddy_Day",
+      "description": "Ban ngày khô (RoadBuddy A+B, 21 clip đối chứng)",
+      "frames": 147
+    },
+    {
+      "condition": "RoadBuddy_BrightSky",
+      "description": "Trời chói / ngược sáng (RoadBuddy A+B, 11 clip)",
+      "frames": 77
+    },
+    {
+      "condition": "V1_Camera_Night_168",
+      "description": "Camera đêm cá nhân V1 (6 đoạn, 168 khung)",
+      "frames": 168
+    },
+    {
+      "condition": "V1_Driving_Course_156",
+      "description": "Thao trường ban ngày V1 (156 khung)",
+      "frames": 156
+    }
+  ]
+}
